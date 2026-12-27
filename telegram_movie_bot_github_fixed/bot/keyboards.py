@@ -4,7 +4,7 @@ from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMar
 def main_menu():
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="🎁 Аkции"), KeyboardButton(text="🎁 Б0нус")],
+            [KeyboardButton(text="🎁 Аkции"), KeyboardButton(text="🎁 Б0нусы")],
             [KeyboardButton(text="👤 Пр0филь")],
             [KeyboardButton(text="🌅 См0треть"), KeyboardButton(text="📁 Ж@нры")],
             [KeyboardButton(text="⭐ П0лучить"), KeyboardButton(text="🆘 П0ддержка")],
