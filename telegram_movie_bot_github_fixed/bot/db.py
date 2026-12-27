@@ -32,6 +32,10 @@ def init_db():
             user_id INTEGER PRIMARY KEY,
             referrer_id INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS bonuses(
+            user_id INTEGER PRIMARY KEY,
+            last_claim TEXT NOT NULL
+        );
         ''')
         defaults = {
             "promotions": "🎁 Акции:\n\nПри пополнении от 150 ⭐ действует кешбек 5% на баланс.",
@@ -109,4 +113,23 @@ def add_ref(user_id, referrer_id):
         if row:
             return
         c.execute("INSERT INTO refs(user_id, referrer_id) VALUES(?,?)", (user_id, referrer_id))
-        c.execute("UPDATE users SET balance = balance + 50 WHERE user_id=?", (referrer_id,))
+        c.execute("UPDATE users SET balance = balance + 10 WHERE user_id=?", (referrer_id,))
+
+
+def can_claim_bonus(user_id):
+    from datetime import datetime, timedelta
+    with conn() as c:
+        row = c.execute("SELECT last_claim FROM bonuses WHERE user_id=?", (user_id,)).fetchone()
+        if not row:
+            return True
+        last = datetime.fromisoformat(row["last_claim"])
+        return datetime.now() - last >= timedelta(hours=24)
+
+
+def claim_bonus(user_id):
+    from datetime import datetime
+    ensure_user(user_id)
+    with conn() as c:
+        c.execute("INSERT INTO bonuses(user_id, last_claim) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_claim=excluded.last_claim",
+                  (user_id, datetime.now().isoformat()))
+        c.execute("UPDATE users SET balance = balance + 5 WHERE user_id=?", (user_id,))
