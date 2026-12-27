@@ -159,6 +159,10 @@ async def main():
             prices=[LabeledPrice(label=f"Пополнение {amount} ⭐", amount=amount)]
         )
 
+    @dp.message(F.text == "🆘 Поддержка")
+    async def support(message: Message):
+        await message.answer("🆘 Поддержка скоро появится. Пока что напиши администратору.", reply_markup=main_menu())
+
     @dp.callback_query(F.data.startswith("film:"))
     async def show_film(call: CallbackQuery):
         film_id = int(call.data.split(":")[1])
@@ -257,7 +261,7 @@ async def main():
     @dp.callback_query(F.data.startswith("edit:"))
     async def edit_text(call: CallbackQuery, state: FSMContext):
         if not is_admin(call.from_user.id): return
-        key = call.data.split(":",1)[1]
+        key = call.data.split(":", 1)[1]
         await state.update_data(edit_key=key)
         await state.set_state(AdminFlow.edit_text)
         await call.message.answer(f"Отправь новый текст для раздела «{key}».")
