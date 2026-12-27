@@ -37,12 +37,10 @@ async def main():
         db.ensure_user(message.from_user.id)
         parts = message.text.split()
         if len(parts) > 1 and parts[1].startswith("ref_"):
-            try:
-                referrer_id = int(parts[1].replace("ref_", ""))
-                if referrer_id != message.from_user.id:
-                    db.add_ref(message.from_user.id, referrer_id)
-            except ValueError:
-                pass
+            code = parts[1].replace("ref_", "")
+            referrer_id = db.get_user_by_ref_code(code)
+            if referrer_id and referrer_id != message.from_user.id:
+                db.add_ref(message.from_user.id, referrer_id)
         await message.answer(f"Баланс: {db.balance(message.from_user.id)} ⭐", reply_markup=main_menu())
 
     @dp.message(Command("admin"))
@@ -115,7 +113,8 @@ async def main():
 
     @dp.callback_query(F.data == "get:ref")
     async def get_ref(call: CallbackQuery):
-        ref_link = f"https://t.me/detskpitanie_top_bot?start=ref_{call.from_user.id}"
+        code = db.get_or_create_ref_code(call.from_user.id)
+        ref_link = f"https://t.me/detskpitanie_top_bot?start=ref_{code}"
         await call.message.answer(
             f"🔗 Твоя реферальная ссылка:\n{ref_link}\n\n"
             "За каждого приведённого реферала — 10 ⭐ на баланс."
