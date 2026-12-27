@@ -60,18 +60,51 @@ async def main():
         await message.answer(db.get_text("profile") + f"\n\nID: {message.from_user.id}\nБаланс: {db.balance(message.from_user.id)} ⭐",
                              reply_markup=main_menu())
 
+    @dp.message(F.text == "📁 Жанры")
+    async def genres(message: Message):
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎬 Боевик", callback_data="genre:Боевик")],
+            [InlineKeyboardButton(text="😂 Комедия", callback_data="genre:Комедия")],
+            [InlineKeyboardButton(text="😱 Ужасы", callback_data="genre:Ужасы")],
+            [InlineKeyboardButton(text="📺 Разное", callback_data="genre:Разное")],
+        ])
+        await message.answer("Выбери жанр:", reply_markup=kb)
+
+    @dp.callback_query(F.data.startswith("genre:"))
+    async def choose_genre(call: CallbackQuery, state: FSMContext):
+        genre = call.data.split(":", 1)[1]
+        await state.update_data(genre=genre)
+        await call.message.answer(f"✅ Жанр выбран: {genre}")
+        await call.answer()
+
     @dp.message(F.text == "🌅 Смотреть")
+    async def watch(message: Message, state: FSMContext):
+        data = await state.get_data()
+        genre = data.get("genre")
+        if not genre:
+            await message.answer("Сначала выбери интересующий тебя жанр в разделе «📁 Жанры».", reply_markup=main_menu())
+            return
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎬 Смотреть", callback_data="watch:confirm")]
+        ])
+        await message.answer(
+            f"Жанр: {genre}\nСтоимость видео: 10 ⭐",
+            reply_markup=kb
+        )
+
     @dp.message(F.text == "🛍️ Магазин")
-    async def catalog(message: Message):
+    async def shop(message: Message):
         items = db.films()
         if not items:
             await message.answer("Каталог пока пуст.", reply_markup=main_menu())
             return
-        await message.answer(db.get_text("watch"), reply_markup=film_list(items))
+        await message.answer(db.get_text("shop"), reply_markup=film_list(items))
 
-    @dp.message(F.text == "📁 Жанры")
-    async def genres(message: Message):
-        await message.answer(db.get_text("genres"), reply_markup=main_menu())
+    @dp.callback_query(F.data == "watch:confirm")
+    async def watch_confirm(call: CallbackQuery):
+        await call.message.delete()
+        await call.message.answer("🚧 Видео пока недоступно. Скоро добавим!")
+        await call.answer()
 
     @dp.message(F.text == "⭐ Получить")
     async def get_stars(message: Message, state: FSMContext):
