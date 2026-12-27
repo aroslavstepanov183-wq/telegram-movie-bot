@@ -1,4 +1,5 @@
 import sqlite3
+import secrets
 from config import DB_PATH
 
 
@@ -31,6 +32,10 @@ def init_db():
         CREATE TABLE IF NOT EXISTS refs(
             user_id INTEGER PRIMARY KEY,
             referrer_id INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ref_codes(
+            user_id INTEGER PRIMARY KEY,
+            code TEXT UNIQUE NOT NULL
         );
         CREATE TABLE IF NOT EXISTS bonuses(
             user_id INTEGER PRIMARY KEY,
@@ -105,6 +110,23 @@ def add_balance(user_id, amount):
         c.execute("UPDATE users SET balance = balance + ? WHERE user_id=?", (amount, user_id))
 
 
+def get_or_create_ref_code(user_id):
+    ensure_user(user_id)
+    with conn() as c:
+        row = c.execute("SELECT code FROM ref_codes WHERE user_id=?", (user_id,)).fetchone()
+        if row:
+            return row["code"]
+        code = secrets.token_urlsafe(6)
+        c.execute("INSERT INTO ref_codes(user_id, code) VALUES(?,?)", (user_id, code))
+        return code
+
+
+def get_user_by_ref_code(code):
+    with conn() as c:
+        row = c.execute("SELECT user_id FROM ref_codes WHERE code=?", (code,)).fetchone()
+        return row["user_id"] if row else None
+
+
 def add_ref(user_id, referrer_id):
     ensure_user(user_id)
     ensure_user(referrer_id)
@@ -133,3 +155,4 @@ def claim_bonus(user_id):
         c.execute("INSERT INTO bonuses(user_id, last_claim) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_claim=excluded.last_claim",
                   (user_id, datetime.now().isoformat()))
         c.execute("UPDATE users SET balance = balance + 5 WHERE user_id=?", (user_id,))
+        
