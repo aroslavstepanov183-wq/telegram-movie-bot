@@ -161,7 +161,7 @@ async def main():
 
     @dp.message(F.text == "🆘 Поддержка")
     async def support(message: Message):
-        await message.answer("🆘 Поддержка скоро появится. Пока что напиши администратору.", reply_markup=main_menu())
+        await message.answer("Бот для связи с поддержкой: @", reply_markup=main_menu())
 
     @dp.callback_query(F.data.startswith("film:"))
     async def show_film(call: CallbackQuery):
