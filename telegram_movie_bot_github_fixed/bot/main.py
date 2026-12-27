@@ -98,13 +98,15 @@ async def main():
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="1) Реферал (+10 ⭐)", callback_data="get:ref")],
             [InlineKeyboardButton(text="2) Оплата звёздами", callback_data="get:stars")],
-            [InlineKeyboardButton(text="3) Оплата рuблями", callback_data="get:rub")],
+            [InlineKeyboardButton(text="3) Оплата крuптой", callback_data="get:crypto")],
+            [InlineKeyboardButton(text="4) Оплата рuблями", callback_data="get:rub")],
         ])
         await message.answer(
             "Выбери способ получения:\n\n"
             "1) За приведённого реферала даём 10 ⭐\n"
             "2) Оплата звёздами\n"
-            "3) Оплата рuблями",
+            "3) Оплата крuптой\n"
+            "4) Оплата рuблями",
             reply_markup=kb
         )
 
@@ -122,6 +124,11 @@ async def main():
     async def get_stars_inline(call: CallbackQuery, state: FSMContext):
         await state.set_state(TopupFlow.amount)
         await call.message.answer("Введи сумму пополнения в звёздах (чётное число, минимум 10):")
+        await call.answer()
+
+    @dp.callback_query(F.data == "get:crypto")
+    async def get_crypto(call: CallbackQuery):
+        await call.message.answer("💰 Оплата крuптой:\n\nАдрес: (будет добавлен позже)")
         await call.answer()
 
     @dp.callback_query(F.data == "get:rub")
@@ -154,7 +161,7 @@ async def main():
     async def support(message: Message):
         await message.answer("Бот для связи с поддержкой: @", reply_markup=main_menu())
 
-    @dp.message(F.text == "🎁 Б0нус")
+    @dp.message(F.text == "🎁 Б0нусы")
     async def daily_bonus(message: Message):
         user_id = message.from_user.id
         if not db.can_claim_bonus(user_id):
