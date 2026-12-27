@@ -63,9 +63,7 @@ async def main():
     @dp.message(F.text == "📁 Жанры")
     async def genres(message: Message):
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎬 Боевик", callback_data="genre:Боевик")],
-            [InlineKeyboardButton(text="😂 Комедия", callback_data="genre:Комедия")],
-            [InlineKeyboardButton(text="😱 Ужасы", callback_data="genre:Ужасы")],
+            [InlineKeyboardButton(text="🎬 Соло", callback_data="genre:Соло")],
             [InlineKeyboardButton(text="📺 Разное", callback_data="genre:Разное")],
         ])
         await message.answer("Выбери жанр:", reply_markup=kb)
@@ -91,14 +89,6 @@ async def main():
             f"Жанр: {genre}\nСтоимость видео: 10 ⭐",
             reply_markup=kb
         )
-
-    @dp.message(F.text == "🛍️ Магазин")
-    async def shop(message: Message):
-        items = db.films()
-        if not items:
-            await message.answer("Каталог пока пуст.", reply_markup=main_menu())
-            return
-        await message.answer(db.get_text("shop"), reply_markup=film_list(items))
 
     @dp.callback_query(F.data == "watch:confirm")
     async def watch_confirm(call: CallbackQuery):
