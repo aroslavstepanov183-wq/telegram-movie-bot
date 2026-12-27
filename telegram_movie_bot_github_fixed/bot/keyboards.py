@@ -4,10 +4,10 @@ from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMar
 def main_menu():
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="🎁 Акции")],
-            [KeyboardButton(text="👤 Профиль")],
-            [KeyboardButton(text="🌅 Смотреть"), KeyboardButton(text="📁 Жанры")],
-            [KeyboardButton(text="⭐ Получить"), KeyboardButton(text="🆘 Поддержка")],
+            [KeyboardButton(text="🎁 Аkции"), KeyboardButton(text="🎁 Б0нус")],
+            [KeyboardButton(text="👤 Пр0филь")],
+            [KeyboardButton(text="🌅 См0треть"), KeyboardButton(text="📁 Ж@нры")],
+            [KeyboardButton(text="⭐ П0лучить"), KeyboardButton(text="🆘 П0ддержка")],
         ],
         resize_keyboard=True
     )
@@ -37,11 +37,11 @@ def admin_menu():
 
 def text_keys():
     names = {
-        "promotions": "🎁 Акции",
-        "profile": "👤 Профиль",
-        "watch": "🌅 Смотреть",
-        "genres": "📁 Жанры",
-        "get": "⭐ Получить",
+        "promotions": "🎁 Аkции",
+        "profile": "👤 Пр0филь",
+        "watch": "🌅 См0треть",
+        "genres": "📁 Ж@нры",
+        "get": "⭐ П0лучить",
     }
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=label, callback_data=f"edit:{key}")]
