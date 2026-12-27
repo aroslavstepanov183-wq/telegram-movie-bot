@@ -99,14 +99,14 @@ async def main():
     @dp.message(F.text == "⭐ Получить")
     async def get_stars(message: Message, state: FSMContext):
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="1) Реферал (+50 ⭐)", callback_data="get:ref")],
+            [InlineKeyboardButton(text="1) Реферал (+10 ⭐)", callback_data="get:ref")],
             [InlineKeyboardButton(text="2) Оплата звёздами", callback_data="get:stars")],
             [InlineKeyboardButton(text="3) Оплата криптовалютой", callback_data="get:crypto")],
             [InlineKeyboardButton(text="4) Оплата рублями", callback_data="get:rub")],
         ])
         await message.answer(
             "Выбери способ получения:\n\n"
-            "1) За приведённого реферала даём 50 ⭐\n"
+            "1) За приведённого реферала даём 10 ⭐\n"
             "2) Оплата звёздами\n"
             "3) Оплата криптовалютой\n"
             "4) Оплата рублями",
@@ -118,7 +118,7 @@ async def main():
         ref_link = f"https://t.me/detskpitanie_top_bot?start=ref_{call.from_user.id}"
         await call.message.answer(
             f"🔗 Твоя реферальная ссылка:\n{ref_link}\n\n"
-            "За каждого приведённого реферала — 50 ⭐ на баланс."
+            "За каждого приведённого реферала — 10 ⭐ на баланс."
         )
         await call.answer()
 
@@ -162,6 +162,19 @@ async def main():
     @dp.message(F.text == "🆘 Поддержка")
     async def support(message: Message):
         await message.answer("Бот для связи с поддержкой: @", reply_markup=main_menu())
+
+    @dp.message(F.text == "🎁 Бонус")
+    async def daily_bonus(message: Message):
+        user_id = message.from_user.id
+        if not db.can_claim_bonus(user_id):
+            await message.answer("⏳ Ты уже получал бонус сегодня. Возвращайся через 24 часа!", reply_markup=main_menu())
+            return
+        db.claim_bonus(user_id)
+        await message.answer(
+            f"✅ Ежедневный бонус получен: +5 ⭐\n"
+            f"Текущий баланс: {db.balance(user_id)} ⭐",
+            reply_markup=main_menu()
+        )
 
     @dp.callback_query(F.data.startswith("film:"))
     async def show_film(call: CallbackQuery):
