@@ -49,19 +49,18 @@ async def main():
             return
         await message.answer("⚙️ Админ-панель", reply_markup=admin_menu())
 
-    @dp.message(F.text == "🎁 Акции")
+    @dp.message(F.text == "🎁 Аkции")
     async def promotions(message: Message):
         await message.answer(db.get_text("promotions"), reply_markup=main_menu())
 
-    @dp.message(F.text == "👤 Профиль")
+    @dp.message(F.text == "👤 Пр0филь")
     async def profile(message: Message):
         await message.answer(db.get_text("profile") + f"\n\nID: {message.from_user.id}\nБаланс: {db.balance(message.from_user.id)} ⭐",
                              reply_markup=main_menu())
 
-    @dp.message(F.text == "📁 Жанры")
+    @dp.message(F.text == "📁 Ж@нры")
     async def genres(message: Message):
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎬 Соло", callback_data="genre:Соло")],
             [InlineKeyboardButton(text="📺 Разное", callback_data="genre:Разное")],
         ])
         await message.answer("Выбери жанр:", reply_markup=kb)
@@ -73,12 +72,12 @@ async def main():
         await call.message.answer(f"✅ Жанр выбран: {genre}")
         await call.answer()
 
-    @dp.message(F.text == "🌅 Смотреть")
+    @dp.message(F.text == "🌅 См0треть")
     async def watch(message: Message, state: FSMContext):
         data = await state.get_data()
         genre = data.get("genre")
         if not genre:
-            await message.answer("Сначала выбери интересующий тебя жанр в разделе «📁 Жанры».", reply_markup=main_menu())
+            await message.answer("Сначала выбери интересующий тебя жанр в разделе «📁 Ж@нры».", reply_markup=main_menu())
             return
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🎬 Смотреть", callback_data="watch:confirm")]
@@ -94,20 +93,18 @@ async def main():
         await call.message.answer("🚧 Видео пока недоступно. Скоро добавим!")
         await call.answer()
 
-    @dp.message(F.text == "⭐ Получить")
+    @dp.message(F.text == "⭐ П0лучить")
     async def get_stars(message: Message, state: FSMContext):
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="1) Реферал (+10 ⭐)", callback_data="get:ref")],
             [InlineKeyboardButton(text="2) Оплата звёздами", callback_data="get:stars")],
-            [InlineKeyboardButton(text="3) Оплата криптовалютой", callback_data="get:crypto")],
-            [InlineKeyboardButton(text="4) Оплата рублями", callback_data="get:rub")],
+            [InlineKeyboardButton(text="3) Оплата рuблями", callback_data="get:rub")],
         ])
         await message.answer(
             "Выбери способ получения:\n\n"
             "1) За приведённого реферала даём 10 ⭐\n"
             "2) Оплата звёздами\n"
-            "3) Оплата криптовалютой\n"
-            "4) Оплата рублями",
+            "3) Оплата рuблями",
             reply_markup=kb
         )
 
@@ -127,14 +124,9 @@ async def main():
         await call.message.answer("Введи сумму пополнения в звёздах (чётное число, минимум 10):")
         await call.answer()
 
-    @dp.callback_query(F.data == "get:crypto")
-    async def get_crypto(call: CallbackQuery):
-        await call.message.answer("💰 Оплата криптовалютой:\n\nАдрес: (будет добавлен позже)")
-        await call.answer()
-
     @dp.callback_query(F.data == "get:rub")
     async def get_rub(call: CallbackQuery):
-        await call.message.answer("💳 Оплата рублями:\n\nРеквизиты: (будут добавлены позже)")
+        await call.message.answer("💳 Оплата рuблями:\n\nРеквизиты: (будут добавлены позже)")
         await call.answer()
 
     @dp.message(TopupFlow.amount)
@@ -158,11 +150,11 @@ async def main():
             prices=[LabeledPrice(label=f"Пополнение {amount} ⭐", amount=amount)]
         )
 
-    @dp.message(F.text == "🆘 Поддержка")
+    @dp.message(F.text == "🆘 П0ддержка")
     async def support(message: Message):
         await message.answer("Бот для связи с поддержкой: @", reply_markup=main_menu())
 
-    @dp.message(F.text == "🎁 Бонус")
+    @dp.message(F.text == "🎁 Б0нус")
     async def daily_bonus(message: Message):
         user_id = message.from_user.id
         if not db.can_claim_bonus(user_id):
