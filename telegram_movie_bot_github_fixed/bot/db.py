@@ -1,10 +1,12 @@
 import sqlite3
 from config import DB_PATH
 
+
 def conn():
     c = sqlite3.connect(DB_PATH)
     c.row_factory = sqlite3.Row
     return c
+
 
 def init_db():
     with conn() as c:
@@ -26,9 +28,13 @@ def init_db():
             user_id INTEGER NOT NULL, film_id INTEGER NOT NULL,
             charge_id TEXT UNIQUE NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS refs(
+            user_id INTEGER PRIMARY KEY,
+            referrer_id INTEGER NOT NULL
+        );
         ''')
         defaults = {
-            "promotions": "🎁 Здесь будут акции и специальные предложения.",
+            "promotions": "🎁 Акции:\n\nПри пополнении от 150 ⭐ действует кешбек 5% на баланс.",
             "profile": "👤 Твой профиль.",
             "watch": "🌅 Выбери фильм из каталога ниже.",
             "genres": "📁 Жанры скоро появятся.",
@@ -38,31 +44,38 @@ def init_db():
         for k, v in defaults.items():
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
 
+
 def get_text(key):
     with conn() as c:
         row = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
         return row["value"] if row else ""
 
+
 def set_text(key, value):
     with conn() as c:
         c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
+
 def ensure_user(user_id):
     with conn() as c:
         c.execute("INSERT OR IGNORE INTO users(user_id) VALUES(?)", (user_id,))
+
 
 def balance(user_id):
     ensure_user(user_id)
     with conn() as c:
         return c.execute("SELECT balance FROM users WHERE user_id=?", (user_id,)).fetchone()["balance"]
 
+
 def films():
     with conn() as c:
         return c.execute("SELECT * FROM films WHERE active=1 ORDER BY id DESC").fetchall()
 
+
 def film(film_id):
     with conn() as c:
         return c.execute("SELECT * FROM films WHERE id=? AND active=1", (film_id,)).fetchone()
+
 
 def add_film(title, description, price, file_id=""):
     with conn() as c:
@@ -70,9 +83,11 @@ def add_film(title, description, price, file_id=""):
                         (title, description, price, file_id))
         return cur.lastrowid
 
+
 def already_bought(user_id, film_id):
     with conn() as c:
         return c.execute("SELECT 1 FROM purchases WHERE user_id=? AND film_id=?", (user_id, film_id)).fetchone() is not None
+
 
 def record_purchase(user_id, film_id, charge_id):
     with conn() as c:
@@ -84,3 +99,14 @@ def add_balance(user_id, amount):
     ensure_user(user_id)
     with conn() as c:
         c.execute("UPDATE users SET balance = balance + ? WHERE user_id=?", (amount, user_id))
+
+
+def add_ref(user_id, referrer_id):
+    ensure_user(user_id)
+    ensure_user(referrer_id)
+    with conn() as c:
+        row = c.execute("SELECT 1 FROM refs WHERE user_id=?", (user_id,)).fetchone()
+        if row:
+            return
+        c.execute("INSERT INTO refs(user_id, referrer_id) VALUES(?,?)", (user_id, referrer_id))
+        c.execute("UPDATE users SET balance = balance + 50 WHERE user_id=?", (referrer_id,))
