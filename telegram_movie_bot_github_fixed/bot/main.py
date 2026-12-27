@@ -1,7 +1,7 @@
 import asyncio
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
-from aiogram.types import Message, CallbackQuery, LabeledPrice, PreCheckoutQuery
+from aiogram.types import Message, CallbackQuery, LabeledPrice, PreCheckoutQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.fsm.state import StatesGroup, State
 from aiogram.fsm.context import FSMContext
 from config import BOT_TOKEN, ADMIN_IDS
@@ -35,6 +35,14 @@ async def main():
     @dp.message(CommandStart())
     async def start(message: Message):
         db.ensure_user(message.from_user.id)
+        parts = message.text.split()
+        if len(parts) > 1 and parts[1].startswith("ref_"):
+            try:
+                referrer_id = int(parts[1].replace("ref_", ""))
+                if referrer_id != message.from_user.id:
+                    db.add_ref(message.from_user.id, referrer_id)
+            except ValueError:
+                pass
         await message.answer(f"Баланс: {db.balance(message.from_user.id)} ⭐", reply_markup=main_menu())
 
     @dp.message(Command("admin"))
@@ -67,8 +75,45 @@ async def main():
 
     @dp.message(F.text == "⭐ Получить")
     async def get_stars(message: Message, state: FSMContext):
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="1) Реферал (+50 ⭐)", callback_data="get:ref")],
+            [InlineKeyboardButton(text="2) Оплата звёздами", callback_data="get:stars")],
+            [InlineKeyboardButton(text="3) Оплата криптовалютой", callback_data="get:crypto")],
+            [InlineKeyboardButton(text="4) Оплата рублями", callback_data="get:rub")],
+        ])
+        await message.answer(
+            "Выбери способ получения:\n\n"
+            "1) За приведённого реферала даём 50 ⭐\n"
+            "2) Оплата звёздами\n"
+            "3) Оплата криптовалютой\n"
+            "4) Оплата рублями",
+            reply_markup=kb
+        )
+
+    @dp.callback_query(F.data == "get:ref")
+    async def get_ref(call: CallbackQuery):
+        ref_link = f"https://t.me/detskpitanie_top_bot?start=ref_{call.from_user.id}"
+        await call.message.answer(
+            f"🔗 Твоя реферальная ссылка:\n{ref_link}\n\n"
+            "За каждого приведённого реферала — 50 ⭐ на баланс."
+        )
+        await call.answer()
+
+    @dp.callback_query(F.data == "get:stars")
+    async def get_stars_inline(call: CallbackQuery, state: FSMContext):
         await state.set_state(TopupFlow.amount)
-        await message.answer("Введи сумму пополнения в звёздах (чётное число, минимум 10):")
+        await call.message.answer("Введи сумму пополнения в звёздах (чётное число, минимум 10):")
+        await call.answer()
+
+    @dp.callback_query(F.data == "get:crypto")
+    async def get_crypto(call: CallbackQuery):
+        await call.message.answer("💰 Оплата криптовалютой:\n\nАдрес: (будет добавлен позже)")
+        await call.answer()
+
+    @dp.callback_query(F.data == "get:rub")
+    async def get_rub(call: CallbackQuery):
+        await call.message.answer("💳 Оплата рублями:\n\nРеквизиты: (будут добавлены позже)")
+        await call.answer()
 
     @dp.message(TopupFlow.amount)
     async def topup_amount(message: Message, state: FSMContext):
@@ -149,7 +194,21 @@ async def main():
                 await message.answer("Платёж получен, но заказ требует проверки администратором.")
                 return
             db.add_balance(user_id, amount)
-            await message.answer(f"✅ Баланс пополнен на {amount} ⭐\nТекущий баланс: {db.balance(user_id)} ⭐", reply_markup=main_menu())
+            cashback = int(amount * 5 / 100) if amount >= 150 else 0
+            if cashback > 0:
+                db.add_balance(user_id, cashback)
+                await message.answer(
+                    f"✅ Баланс пополнен на {amount} ⭐\n"
+                    f"🎁 Кешбек 5%: +{cashback} ⭐\n"
+                    f"Текущий баланс: {db.balance(user_id)} ⭐",
+                    reply_markup=main_menu()
+                )
+            else:
+                await message.answer(
+                    f"✅ Баланс пополнен на {amount} ⭐\n"
+                    f"Текущий баланс: {db.balance(user_id)} ⭐",
+                    reply_markup=main_menu()
+                )
             return
         if len(parts) != 4 or parts[0] != "film" or int(parts[3]) != message.from_user.id:
             await message.answer("Платёж получен, но заказ требует проверки администратором.")
@@ -252,6 +311,14 @@ async def main():
             sales = c.execute("SELECT COUNT(*) FROM purchases").fetchone()[0]
         await call.message.answer(f"👥 Пользователей: {users}\n🛒 Покупок: {sales}")
         await call.answer()
+
+    @dp.message()
+    async def fallback(message: Message):
+        db.ensure_user(message.from_user.id)
+        await message.answer(
+            f"Здравствуйте! 👋\nБаланс: {db.balance(message.from_user.id)} ⭐\n\nНиже предоставлен каталог услуг:",
+            reply_markup=main_menu()
+        )
 
     await dp.start_polling(bot)
 
