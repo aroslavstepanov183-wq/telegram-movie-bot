@@ -4,9 +4,9 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, LabeledPrice, PreCheckoutQuery
 from aiogram.fsm.state import StatesGroup, State
 from aiogram.fsm.context import FSMContext
-from .config import BOT_TOKEN, ADMIN_IDS
-from . import db
-from .keyboards import main_menu, film_list, film_actions, admin_menu, text_keys
+from config import BOT_TOKEN, ADMIN_IDS
+import db
+from keyboards import main_menu, film_list, film_actions, admin_menu, text_keys
 
 class AdminFlow(StatesGroup):
     edit_text = State()
