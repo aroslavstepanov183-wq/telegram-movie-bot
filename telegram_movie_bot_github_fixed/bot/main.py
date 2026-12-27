@@ -1,0 +1,220 @@
+import asyncio
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import CommandStart, Command
+from aiogram.types import Message, CallbackQuery, LabeledPrice, PreCheckoutQuery
+from aiogram.fsm.state import StatesGroup, State
+from aiogram.fsm.context import FSMContext
+from .config import BOT_TOKEN, ADMIN_IDS
+from . import db
+from .keyboards import main_menu, film_list, film_actions, admin_menu, text_keys
+
+class AdminFlow(StatesGroup):
+    edit_text = State()
+    film_title = State()
+    film_description = State()
+    film_price = State()
+    film_file = State()
+
+def is_admin(user_id):
+    return user_id in ADMIN_IDS
+
+async def main():
+    if not BOT_TOKEN:
+        raise RuntimeError("Укажи BOT_TOKEN в .env")
+    db.init_db()
+    bot = Bot(BOT_TOKEN)
+    dp = Dispatcher()
+
+    @dp.message(CommandStart())
+    async def start(message: Message):
+        db.ensure_user(message.from_user.id)
+        await message.answer(f"Баланс: {db.balance(message.from_user.id)} ⭐", reply_markup=main_menu())
+
+    @dp.message(Command("admin"))
+    async def admin(message: Message):
+        if not is_admin(message.from_user.id):
+            return
+        await message.answer("⚙️ Админ-панель", reply_markup=admin_menu())
+
+    @dp.message(F.text == "🎁 Акции")
+    async def promotions(message: Message):
+        await message.answer(db.get_text("promotions"), reply_markup=main_menu())
+
+    @dp.message(F.text == "👤 Профиль")
+    async def profile(message: Message):
+        await message.answer(db.get_text("profile") + f"\n\nID: {message.from_user.id}\nБаланс: {db.balance(message.from_user.id)} ⭐",
+                             reply_markup=main_menu())
+
+    @dp.message(F.text == "🌅 Смотреть")
+    @dp.message(F.text == "🛍️ Магазин")
+    async def catalog(message: Message):
+        items = db.films()
+        if not items:
+            await message.answer("Каталог пока пуст.", reply_markup=main_menu())
+            return
+        await message.answer(db.get_text("watch"), reply_markup=film_list(items))
+
+    @dp.message(F.text == "📁 Жанры")
+    async def genres(message: Message):
+        await message.answer(db.get_text("genres"), reply_markup=main_menu())
+
+    @dp.message(F.text == "⭐ Получить")
+    async def get_stars(message: Message):
+        await message.answer(
+            "Оплата цифровых товаров и пополнение баланса внутри Telegram-бота "
+            "должны проходить через Telegram Stars. Выбери фильм в каталоге для оплаты.",
+            reply_markup=main_menu()
+        )
+
+    @dp.callback_query(F.data.startswith("film:"))
+    async def show_film(call: CallbackQuery):
+        film_id = int(call.data.split(":")[1])
+        f = db.film(film_id)
+        if not f:
+            await call.answer("Фильм не найден", show_alert=True); return
+        caption = f"🎬 {f['title']}\n\n{f['description']}\n\nЦена: {f['price']} ⭐"
+        # Не выдаём покупаемый файл до успешной оплаты.
+        await call.message.answer(caption, reply_markup=film_actions(film_id))
+        await call.answer()
+
+    @dp.callback_query(F.data.startswith("buy:"))
+    async def buy(call: CallbackQuery):
+        film_id = int(call.data.split(":")[1])
+        f = db.film(film_id)
+        if not f:
+            await call.answer("Фильм недоступен", show_alert=True); return
+        if db.already_bought(call.from_user.id, film_id):
+            await call.answer("Ты уже покупал этот фильм.", show_alert=True); return
+        await call.bot.send_invoice(
+            chat_id=call.from_user.id,
+            title=f["title"][:32],
+            description=f["description"][:255],
+            payload=f"film:{film_id}:user:{call.from_user.id}",
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=f["title"][:32], amount=int(f["price"]))]
+        )
+        await call.answer()
+
+    @dp.pre_checkout_query()
+    async def pre_checkout(query: PreCheckoutQuery):
+        try:
+            parts = query.invoice_payload.split(":")
+            film_id, user_id = int(parts[1]), int(parts[3])
+            f = db.film(film_id)
+            ok = bool(f and user_id == query.from_user.id and not db.already_bought(user_id, film_id)
+                      and query.total_amount == int(f["price"]) and query.currency == "XTR")
+            await query.answer(ok=ok, error_message=None if ok else "Не удалось проверить заказ. Попробуй ещё раз.")
+        except Exception:
+            await query.answer(ok=False, error_message="Некорректный заказ.")
+
+    @dp.message(F.successful_payment)
+    async def paid(message: Message):
+        sp = message.successful_payment
+        parts = sp.invoice_payload.split(":")
+        if len(parts) != 4 or parts[0] != "film" or int(parts[3]) != message.from_user.id:
+            await message.answer("Платёж получен, но заказ требует проверки администратором.")
+            return
+        film_id = int(parts[1])
+        f = db.film(film_id)
+        if not f:
+            await message.answer("Платёж получен. Свяжись с администратором для получения заказа.")
+            return
+        db.record_purchase(message.from_user.id, film_id, sp.telegram_payment_charge_id)
+        await message.answer("✅ Оплата прошла! Вот твой материал:")
+        if f["file_id"]:
+            await message.answer_video(f["file_id"])
+        else:
+            await message.answer(f"🎬 {f['title']}\n\n{f['description']}")
+
+    @dp.callback_query(F.data == "adm:texts")
+    async def admin_texts(call: CallbackQuery):
+        if not is_admin(call.from_user.id): return
+        await call.message.answer("Выбери раздел для изменения:", reply_markup=text_keys())
+        await call.answer()
+
+    @dp.callback_query(F.data.startswith("edit:"))
+    async def edit_text(call: CallbackQuery, state: FSMContext):
+        if not is_admin(call.from_user.id): return
+        key = call.data.split(":",1)[1]
+        await state.update_data(edit_key=key)
+        await state.set_state(AdminFlow.edit_text)
+        await call.message.answer(f"Отправь новый текст для раздела «{key}».")
+        await call.answer()
+
+    @dp.message(AdminFlow.edit_text)
+    async def save_text(message: Message, state: FSMContext):
+        if not is_admin(message.from_user.id): return
+        data = await state.get_data()
+        db.set_text(data["edit_key"], message.text or "")
+        await state.clear()
+        await message.answer("✅ Текст сохранён.")
+
+    @dp.callback_query(F.data == "adm:addfilm")
+    async def addfilm_start(call: CallbackQuery, state: FSMContext):
+        if not is_admin(call.from_user.id): return
+        await state.set_state(AdminFlow.film_title)
+        await call.message.answer("Отправь название фильма.")
+        await call.answer()
+
+    @dp.message(AdminFlow.film_title)
+    async def film_title(message: Message, state: FSMContext):
+        if not is_admin(message.from_user.id): return
+        await state.update_data(title=message.text)
+        await state.set_state(AdminFlow.film_description)
+        await message.answer("Отправь описание фильма.")
+
+    @dp.message(AdminFlow.film_description)
+    async def film_description(message: Message, state: FSMContext):
+        if not is_admin(message.from_user.id): return
+        await state.update_data(description=message.text)
+        await state.set_state(AdminFlow.film_price)
+        await message.answer("Укажи цену целым числом в ⭐.")
+
+    @dp.message(AdminFlow.film_price)
+    async def film_price(message: Message, state: FSMContext):
+        if not is_admin(message.from_user.id): return
+        if not message.text or not message.text.isdigit() or int(message.text) < 1:
+            await message.answer("Нужно целое число больше нуля. Попробуй ещё раз."); return
+        await state.update_data(price=int(message.text))
+        await state.set_state(AdminFlow.film_file)
+        await message.answer("Пришли видеофайл для выдачи после покупки или напиши «нет».")
+
+    @dp.message(AdminFlow.film_file)
+    async def film_file(message: Message, state: FSMContext):
+        if not is_admin(message.from_user.id): return
+        file_id = ""
+        if message.video:
+            file_id = message.video.file_id
+        elif (message.text or "").lower() not in ("нет", "no"):
+            await message.answer("Пришли видео как файл/видео или напиши «нет»."); return
+        data = await state.get_data()
+        new_id = db.add_film(data["title"], data["description"], data["price"], file_id)
+        await state.clear()
+        await message.answer(f"✅ Фильм добавлен. ID: {new_id}", reply_markup=admin_menu())
+
+    @dp.callback_query(F.data == "adm:films")
+    async def admin_films(call: CallbackQuery):
+        if not is_admin(call.from_user.id): return
+        items = db.films()
+        if not items:
+            await call.message.answer("Фильмов пока нет.")
+        else:
+            await call.message.answer("\n".join(f"#{f['id']} — {f['title']} — {f['price']} ⭐" for f in items))
+        await call.answer()
+
+    @dp.callback_query(F.data == "adm:stats")
+    async def stats(call: CallbackQuery):
+        if not is_admin(call.from_user.id): return
+        import sqlite3
+        from .config import DB_PATH
+        with sqlite3.connect(DB_PATH) as c:
+            users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            sales = c.execute("SELECT COUNT(*) FROM purchases").fetchone()[0]
+        await call.message.answer(f"👥 Пользователей: {users}\n🛒 Покупок: {sales}")
+        await call.answer()
+
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
