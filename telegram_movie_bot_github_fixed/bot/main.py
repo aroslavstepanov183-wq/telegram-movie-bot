@@ -8,6 +8,7 @@ from config import BOT_TOKEN, ADMIN_IDS
 import db
 from keyboards import main_menu, film_list, film_actions, admin_menu, text_keys
 
+
 class AdminFlow(StatesGroup):
     edit_text = State()
     film_title = State()
@@ -15,8 +16,14 @@ class AdminFlow(StatesGroup):
     film_price = State()
     film_file = State()
 
+
+class TopupFlow(StatesGroup):
+    amount = State()
+
+
 def is_admin(user_id):
     return user_id in ADMIN_IDS
+
 
 async def main():
     if not BOT_TOKEN:
@@ -59,11 +66,29 @@ async def main():
         await message.answer(db.get_text("genres"), reply_markup=main_menu())
 
     @dp.message(F.text == "⭐ Получить")
-    async def get_stars(message: Message):
-        await message.answer(
-            "Оплата цифровых товаров и пополнение баланса внутри Telegram-бота "
-            "должны проходить через Telegram Stars. Выбери фильм в каталоге для оплаты.",
-            reply_markup=main_menu()
+    async def get_stars(message: Message, state: FSMContext):
+        await state.set_state(TopupFlow.amount)
+        await message.answer("Введи сумму пополнения в звёздах (чётное число, минимум 10):")
+
+    @dp.message(TopupFlow.amount)
+    async def topup_amount(message: Message, state: FSMContext):
+        text = (message.text or "").strip()
+        if not text.isdigit():
+            await message.answer("Нужно число. Попробуй ещё раз:")
+            return
+        amount = int(text)
+        if amount < 10 or amount % 2 != 0:
+            await message.answer("Сумма должна быть чётной и не меньше 10 ⭐. Попробуй ещё раз:")
+            return
+        await state.clear()
+        await message.bot.send_invoice(
+            chat_id=message.chat.id,
+            title="Пополнение баланса",
+            description=f"Пополнение на {amount} ⭐",
+            payload=f"topup:{amount}:user:{message.from_user.id}",
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=f"Пополнение {amount} ⭐", amount=amount)]
         )
 
     @dp.callback_query(F.data.startswith("film:"))
@@ -73,7 +98,6 @@ async def main():
         if not f:
             await call.answer("Фильм не найден", show_alert=True); return
         caption = f"🎬 {f['title']}\n\n{f['description']}\n\nЦена: {f['price']} ⭐"
-        # Не выдаём покупаемый файл до успешной оплаты.
         await call.message.answer(caption, reply_markup=film_actions(film_id))
         await call.answer()
 
@@ -100,6 +124,12 @@ async def main():
     async def pre_checkout(query: PreCheckoutQuery):
         try:
             parts = query.invoice_payload.split(":")
+            if parts[0] == "topup":
+                amount = int(parts[1])
+                user_id = int(parts[3])
+                ok = (user_id == query.from_user.id and query.total_amount == amount and query.currency == "XTR")
+                await query.answer(ok=ok, error_message=None if ok else "Ошибка проверки.")
+                return
             film_id, user_id = int(parts[1]), int(parts[3])
             f = db.film(film_id)
             ok = bool(f and user_id == query.from_user.id and not db.already_bought(user_id, film_id)
@@ -112,6 +142,15 @@ async def main():
     async def paid(message: Message):
         sp = message.successful_payment
         parts = sp.invoice_payload.split(":")
+        if parts[0] == "topup":
+            amount = int(parts[1])
+            user_id = int(parts[3])
+            if user_id != message.from_user.id:
+                await message.answer("Платёж получен, но заказ требует проверки администратором.")
+                return
+            db.add_balance(user_id, amount)
+            await message.answer(f"✅ Баланс пополнен на {amount} ⭐\nТекущий баланс: {db.balance(user_id)} ⭐", reply_markup=main_menu())
+            return
         if len(parts) != 4 or parts[0] != "film" or int(parts[3]) != message.from_user.id:
             await message.answer("Платёж получен, но заказ требует проверки администратором.")
             return
@@ -207,7 +246,7 @@ async def main():
     async def stats(call: CallbackQuery):
         if not is_admin(call.from_user.id): return
         import sqlite3
-        from .config import DB_PATH
+        from config import DB_PATH
         with sqlite3.connect(DB_PATH) as c:
             users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
             sales = c.execute("SELECT COUNT(*) FROM purchases").fetchone()[0]
@@ -215,6 +254,7 @@ async def main():
         await call.answer()
 
     await dp.start_polling(bot)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
