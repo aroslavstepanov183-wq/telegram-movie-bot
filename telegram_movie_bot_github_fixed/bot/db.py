@@ -78,3 +78,9 @@ def record_purchase(user_id, film_id, charge_id):
     with conn() as c:
         c.execute("INSERT OR IGNORE INTO purchases(user_id,film_id,charge_id) VALUES(?,?,?)",
                   (user_id, film_id, charge_id))
+
+
+def add_balance(user_id, amount):
+    ensure_user(user_id)
+    with conn() as c:
+        c.execute("UPDATE users SET balance = balance + ? WHERE user_id=?", (amount, user_id))
