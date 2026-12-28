@@ -46,6 +46,10 @@ class CryptoFlow(StatesGroup):
     amount = State()
 
 
+class SupportFlow(StatesGroup):
+    waiting = State()
+
+
 def is_admin(user_id):
     return user_id in ADMIN_IDS
 
@@ -195,12 +199,16 @@ async def main():
         await message.answer("⚙️ Админ-панель", reply_markup=admin_menu())
 
     @dp.message(Command("help"))
-    async def help_command(message: Message):
+    async def help_command(message: Message, state: FSMContext):
         if not db.is_verified(message.from_user.id):
             await message.answer("Сначала пройди капчу — /start")
             return
+        await state.set_state(SupportFlow.waiting)
         await message.answer("✉️ Напиши свой вопрос — он уйдёт в поддержку.")
-        await asyncio.sleep(0.5)
+
+    @dp.message(SupportFlow.waiting)
+    async def support_message(message: Message, state: FSMContext):
+        await state.clear()
         for admin_id in ADMIN_IDS:
             try:
                 sent = await bot.forward_message(admin_id, message.chat.id, message.message_id)
@@ -212,6 +220,7 @@ async def main():
                 )
             except Exception:
                 pass
+        await message.answer("✅ Сообщение отправлено в поддержку. Ожидай ответа.")
 
     @dp.message(F.reply_to_message)
     async def handle_admin_reply(message: Message):
@@ -667,11 +676,4 @@ async def main():
             return
         await message.answer(
             f"Здравствуйте! 👋\nБаланс: {db.balance(message.from_user.id)} ⭐\n\nНиже предоставлен каталог услуг:",
-            reply_markup=main_menu()
-        )
-
-    await dp.start_polling(bot)
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
+            reply_markup=
