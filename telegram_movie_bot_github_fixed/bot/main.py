@@ -22,7 +22,7 @@ USD_TO_STARS = 100
 
 user_messages = defaultdict(list)
 user_frozen_until = {}
-user_frozen_msg = {}  # user_id -> message_id для редактирования
+user_frozen_msg = {}
 
 
 class AdminFlow(StatesGroup):
@@ -66,7 +66,6 @@ def is_flooding(user_id: int) -> bool:
 
 
 async def send_frozen_countdown(bot: Bot, user_id: int, chat_id: int, msg_id: int | None):
-    """Редактирует сообщение с обратным отсчётом."""
     while True:
         now = time.time()
         left = user_frozen_until.get(user_id, 0) - now
@@ -194,6 +193,30 @@ async def main():
             return
         await message.answer("⚙️ Админ-панель", reply_markup=admin_menu())
 
+    # === BROADCAST ===
+    @dp.message(Command("broadcast"))
+    async def broadcast(message: Message):
+        if not is_admin(message.from_user.id):
+            return
+        text = message.text.replace("/broadcast", "").strip()
+        if not text:
+            await message.answer("Использование: /broadcast <текст>")
+            return
+        import sqlite3
+        from config import DB_PATH
+        with sqlite3.connect(DB_PATH) as c:
+            users = [row[0] for row in c.execute("SELECT user_id FROM users").fetchall()]
+        sent = 0
+        failed = 0
+        for uid in users:
+            try:
+                await bot.send_message(uid, text)
+                sent += 1
+                await asyncio.sleep(0.05)  # 20 сообщений в секунду — безопасно
+            except Exception:
+                failed += 1
+        await message.answer(f"✅ Рассылка завершена.\nОтправлено: {sent}\nОшибок: {failed}")
+
     @dp.message(F.text == "🎁 Аkции")
     async def promotions(message: Message):
         if not db.is_verified(message.from_user.id):
@@ -213,6 +236,7 @@ async def main():
             await message.answer("Сначала пройди капчу — /start"); return
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="📺 Разное", callback_data="genre:Разное")],
+            [InlineKeyboardButton(text="⬅️ Назад", callback_data="back:main")],
         ])
         await message.answer("Выбери жанр:", reply_markup=kb)
 
@@ -235,7 +259,8 @@ async def main():
             await message.answer("Сначала выбери интересующий тебя жанр в разделе «📁 Ж@нры».", reply_markup=main_menu())
             return
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎬 Смотреть", callback_data="watch:confirm")]
+            [InlineKeyboardButton(text="🎬 Смотреть", callback_data="watch:confirm")],
+            [InlineKeyboardButton(text="⬅️ Назад", callback_data="back:main")],
         ])
         await message.answer(
             f"Жанр: {genre}\nСтоимость видео: 30 ⭐",
@@ -267,6 +292,7 @@ async def main():
             [InlineKeyboardButton(text="2) Оплата звёздами", callback_data="get:stars")],
             [InlineKeyboardButton(text="3) Оплата крuптой", callback_data="get:crypto")],
             [InlineKeyboardButton(text="4) Оплата рuблями", callback_data="get:rub")],
+            [InlineKeyboardButton(text="⬅️ Назад", callback_data="back:main")],
         ])
         await message.answer(
             "Выбери способ получения:\n\n"
@@ -276,6 +302,12 @@ async def main():
             "4) Оплата рuблями",
             reply_markup=kb
         )
+
+    @dp.callback_query(F.data == "back:main")
+    async def back_main(call: CallbackQuery):
+        await call.message.delete()
+        await call.message.answer("Главное меню:", reply_markup=main_menu())
+        await call.answer()
 
     @dp.callback_query(F.data == "get:ref")
     async def get_ref(call: CallbackQuery):
