@@ -198,6 +198,34 @@ async def main():
             return
         await message.answer("⚙️ Админ-панель", reply_markup=admin_menu())
 
+    @dp.message(Command("commands"))
+    async def commands_list(message: Message):
+        if not is_admin(message.from_user.id):
+            return
+        await message.answer(
+            "⚙️ Админские команды:\n\n"
+            "/admin — открыть админ-панель\n"
+            "/commands — этот список\n"
+            "/broadcast <текст> — рассылка всем пользователям\n"
+            "/stats — статистика бота\n\n"
+            "Кнопки в /admin:\n"
+            "• ✏️ Изменить тексты\n"
+            "• 🎬 Добавить фильм\n"
+            "• 📚 Список фильмов\n"
+            "• 📊 Статистика"
+        )
+
+    @dp.message(Command("stats"))
+    async def stats_cmd(message: Message):
+        if not is_admin(message.from_user.id):
+            return
+        import sqlite3
+        from config import DB_PATH
+        with sqlite3.connect(DB_PATH) as c:
+            users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            sales = c.execute("SELECT COUNT(*) FROM purchases").fetchone()[0]
+        await message.answer(f"👥 Пользователей: {users}\n🛒 Покупок: {sales}")
+
     @dp.message(Command("help"))
     async def help_command(message: Message, state: FSMContext):
         if not db.is_verified(message.from_user.id):
@@ -662,25 +690,4 @@ async def main():
         if not is_admin(call.from_user.id): return
         import sqlite3
         from config import DB_PATH
-        with sqlite3.connect(DB_PATH) as c:
-            users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-            sales = c.execute("SELECT COUNT(*) FROM purchases").fetchone()[0]
-        await call.message.answer(f"👥 Пользователей: {users}\n🛒 Покупок: {sales}")
-        await call.answer()
-
-    @dp.message()
-    async def fallback(message: Message, state: FSMContext):
-        db.ensure_user(message.from_user.id)
-        if not db.is_verified(message.from_user.id):
-            await require_captcha(message, state)
-            return
-        await message.answer(
-            f"Здравствуйте! 👋\nБаланс: {db.balance(message.from_user.id)} ⭐\n\nНиже предоставлен каталог услуг:",
-            reply_markup=main_menu()
-        )
-
-    await dp.start_polling(bot)
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
+        with sqlite3.connect(DB_PATH) as
