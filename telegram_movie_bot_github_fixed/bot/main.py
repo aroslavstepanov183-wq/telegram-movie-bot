@@ -690,4 +690,25 @@ async def main():
         if not is_admin(call.from_user.id): return
         import sqlite3
         from config import DB_PATH
-        with sqlite3.connect(DB_PATH) as
+        with sqlite3.connect(DB_PATH) as c:
+            users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            sales = c.execute("SELECT COUNT(*) FROM purchases").fetchone()[0]
+        await call.message.answer(f"👥 Пользователей: {users}\n🛒 Покупок: {sales}")
+        await call.answer()
+
+    @dp.message()
+    async def fallback(message: Message, state: FSMContext):
+        db.ensure_user(message.from_user.id)
+        if not db.is_verified(message.from_user.id):
+            await require_captcha(message, state)
+            return
+        await message.answer(
+            f"Здравствуйте! 👋\nБаланс: {db.balance(message.from_user.id)} ⭐\n\nНиже предоставлен каталог услуг:",
+            reply_markup=main_menu()
+        )
+
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
