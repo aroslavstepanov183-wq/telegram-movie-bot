@@ -16,6 +16,7 @@ CAPTCHA_FILE_ID = "AgACAgUAAxkBAAFZ3WFrMhQUFXK8Grsej40NDEel7GgDcQACBxZrG1xUkVW7K
 
 CRYPTO_TOKEN = "710913:AAFbX6qjLYbPe8IF2N2Qo8XXpyphzg166Qf"
 CRYPTO_API = "https://pay.crypt.bot/api"
+USD_TO_STARS = 100  # курс: 1 USD = 100 ⭐
 
 
 class AdminFlow(StatesGroup):
@@ -67,15 +68,15 @@ async def create_crypto_invoice(amount_usd: float, user_id: int) -> dict:
             return await resp.json()
 
 
-async def check_crypto_invoice(invoice_id: int) -> bool:
+async def get_invoice(invoice_id: int) -> dict | None:
     headers = {"Crypto-Pay-API-Token": CRYPTO_TOKEN}
-    params = {"invoice_ids": str(invoice_id), "status": "paid"}
+    params = {"invoice_ids": str(invoice_id)}
     async with aiohttp.ClientSession() as session:
         async with session.get(f"{CRYPTO_API}/getInvoices", params=params, headers=headers) as resp:
             data = await resp.json()
             if data.get("ok") and data.get("result", {}).get("items"):
-                return True
-    return False
+                return data["result"]["items"][0]
+    return None
 
 
 async def main():
@@ -298,13 +299,24 @@ async def main():
     @dp.callback_query(F.data.startswith("crypto_check:"))
     async def crypto_check(call: CallbackQuery):
         invoice_id = int(call.data.split(":")[1])
-        if await check_crypto_invoice(invoice_id):
-            db.add_balance(call.from_user.id, 100)
-            await call.message.answer(
-                f"✅ Оплата получена! Баланс пополнен на 100 ⭐\n"
-                f"Текущий баланс: {db.balance(call.from_user.id)} ⭐",
-                reply_markup=main_menu()
-            )
+        inv = await get_invoice(invoice_id)
+        if inv and inv.get("status") == "paid":
+            # Парсим payload: crypto:{user_id}:{amount_usd}
+            payload = inv.get("payload", "")
+            parts = payload.split(":")
+            if len(parts) == 3 and parts[0] == "crypto":
+                user_id = int(parts[1])
+                amount_usd = float(parts[2])
+                stars = int(amount_usd * USD_TO_STARS)
+                db.add_balance(user_id, stars)
+                await call.message.answer(
+                    f"✅ Оплата получена!\n"
+                    f"Баланс пополнен на {stars} ⭐ (за {amount_usd} USD)\n"
+                    f"Текущий баланс: {db.balance(user_id)} ⭐",
+                    reply_markup=main_menu()
+                )
+            else:
+                await call.message.answer("✅ Оплата получена, но данные заказа некорректны. Свяжись с админом.")
         else:
             await call.answer("❌ Оплата ещё не поступила. Попробуй позже.", show_alert=True)
         await call.answer()
