@@ -10,7 +10,7 @@ from keyboards import main_menu, film_list, film_actions, admin_menu, text_keys
 
 BOT_USERNAME = "interesting_watch_bot"
 CHANNEL_ID = -1005909272941
-CHANNEL_LINK = "https://t.me/+EFcTkBs1QvlkYmU9"  # ссылка на закрытый канал
+CHANNEL_LINK = "https://t.me/+vnwsX8SSUVA4ODA9"
 
 
 class AdminFlow(StatesGroup):
@@ -38,7 +38,6 @@ async def check_subscription(bot: Bot, user_id: int) -> bool:
 
 
 async def require_subscription(message: Message):
-    """Отправляет сообщение с требованием подать заявку на канал."""
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📩 Подать заявку на канал", url=CHANNEL_LINK)],
         [InlineKeyboardButton(text="✅ Я подал заявку — проверить", callback_data="check_sub")],
