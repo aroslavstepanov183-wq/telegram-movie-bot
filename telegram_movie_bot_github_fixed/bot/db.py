@@ -1,6 +1,9 @@
 import sqlite3
 import secrets
+from datetime import datetime, timezone, timedelta
 from config import DB_PATH
+
+MSK = timezone(timedelta(hours=3))
 
 
 def conn():
@@ -150,19 +153,20 @@ def count_refs(referrer_id):
 
 
 def can_claim_bonus(user_id):
-    from datetime import datetime, timedelta
+    """Бонус доступен, если сегодня (по МСК) ещё не получал."""
     with conn() as c:
         row = c.execute("SELECT last_claim FROM bonuses WHERE user_id=?", (user_id,)).fetchone()
         if not row:
             return True
-        last = datetime.fromisoformat(row["last_claim"])
-        return datetime.now() - last >= timedelta(hours=24)
+        last_date = row["last_claim"][:10]
+        today_msk = datetime.now(MSK).date().isoformat()
+        return last_date != today_msk
 
 
 def claim_bonus(user_id):
-    from datetime import datetime
+    """Зачисляет 20 ⭐ и записывает сегодняшнюю дату по МСК."""
     ensure_user(user_id)
     with conn() as c:
         c.execute("INSERT INTO bonuses(user_id, last_claim) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_claim=excluded.last_claim",
-                  (user_id, datetime.now().isoformat()))
+                  (user_id, datetime.now(MSK).date().isoformat()))
         c.execute("UPDATE users SET balance = balance + 20 WHERE user_id=?", (user_id,))
