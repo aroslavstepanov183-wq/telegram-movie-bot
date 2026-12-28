@@ -23,7 +23,7 @@ USD_TO_STARS = 100
 user_messages = defaultdict(list)
 user_frozen_until = {}
 user_frozen_msg = {}
-support_reply_map = {}  # message_id админа -> user_id пользователя
+support_reply_map = {}
 
 
 class AdminFlow(StatesGroup):
@@ -201,7 +201,6 @@ async def main():
             return
         await message.answer("✉️ Напиши свой вопрос — он уйдёт в поддержку.")
         await asyncio.sleep(0.5)
-        # Пересылаем сообщение админу
         for admin_id in ADMIN_IDS:
             try:
                 sent = await bot.forward_message(admin_id, message.chat.id, message.message_id)
@@ -213,6 +212,21 @@ async def main():
                 )
             except Exception:
                 pass
+
+    @dp.message(F.reply_to_message)
+    async def handle_admin_reply(message: Message):
+        if not is_admin(message.from_user.id):
+            return
+        replied = message.reply_to_message
+        user_id = support_reply_map.get(replied.message_id)
+        if user_id:
+            try:
+                await bot.send_message(user_id, f"💬 Ответ поддержки:\n\n{message.text}")
+                await message.answer("✅ Ответ отправлен пользователю.")
+            except Exception:
+                await message.answer("❌ Не удалось отправить ответ пользователю.")
+        else:
+            await message.answer("❌ Не найден пользователь для ответа.")
 
     @dp.message(Command("broadcast"))
     async def broadcast(message: Message):
