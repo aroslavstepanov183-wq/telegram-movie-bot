@@ -1,5 +1,7 @@
 import asyncio
 import aiohttp
+import time
+from collections import defaultdict
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, LabeledPrice, PreCheckoutQuery, InlineKeyboardMarkup, InlineKeyboardButton
@@ -16,7 +18,10 @@ CAPTCHA_FILE_ID = "AgACAgUAAxkBAAFZ3WFrMhQUFXK8Grsej40NDEel7GgDcQACBxZrG1xUkVW7K
 
 CRYPTO_TOKEN = "710913:AAFbX6qjLYbPe8IF2N2Qo8XXpyphzg166Qf"
 CRYPTO_API = "https://pay.crypt.bot/api"
-USD_TO_STARS = 100  # курс: 1 USD = 100 ⭐
+USD_TO_STARS = 100
+
+user_messages = defaultdict(list)
+user_frozen_until = {}
 
 
 class AdminFlow(StatesGroup):
@@ -41,6 +46,22 @@ class CryptoFlow(StatesGroup):
 
 def is_admin(user_id):
     return user_id in ADMIN_IDS
+
+
+def is_flooding(user_id: int) -> bool:
+    now = time.time()
+    if user_id in user_frozen_until:
+        if now < user_frozen_until[user_id]:
+            return True
+        else:
+            del user_frozen_until[user_id]
+    user_messages[user_id] = [t for t in user_messages[user_id] if now - t < 10]
+    user_messages[user_id].append(now)
+    if len(user_messages[user_id]) > 10:
+        user_frozen_until[user_id] = now + 30
+        user_messages[user_id].clear()
+        return True
+    return False
 
 
 async def require_captcha(message: Message, state: FSMContext):
@@ -85,6 +106,21 @@ async def main():
     db.init_db()
     bot = Bot(BOT_TOKEN)
     dp = Dispatcher()
+
+    # === Антифлуд middleware ===
+    @dp.message.middleware()
+    async def flood_middleware(handler, event: Message, data):
+        if is_flooding(event.from_user.id):
+            await event.answer("⏳ Слишком много сообщений. Подожди 30 секунд.")
+            return
+        return await handler(event, data)
+
+    @dp.callback_query.middleware()
+    async def flood_callback_middleware(handler, event: CallbackQuery, data):
+        if is_flooding(event.from_user.id):
+            await event.answer("⏳ Слишком много нажатий. Подожди 30 секунд.", show_alert=True)
+            return
+        return await handler(event, data)
 
     @dp.message(CommandStart())
     async def start(message: Message, state: FSMContext):
@@ -301,7 +337,6 @@ async def main():
         invoice_id = int(call.data.split(":")[1])
         inv = await get_invoice(invoice_id)
         if inv and inv.get("status") == "paid":
-            # Парсим payload: crypto:{user_id}:{amount_usd}
             payload = inv.get("payload", "")
             parts = payload.split(":")
             if len(parts) == 3 and parts[0] == "crypto":
