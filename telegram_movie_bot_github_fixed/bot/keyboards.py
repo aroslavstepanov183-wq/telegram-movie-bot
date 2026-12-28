@@ -28,10 +28,10 @@ def film_actions(film_id):
 
 def admin_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✏️ Изменить тексты", callback_data="adm:texts")],
-        [InlineKeyboardButton(text="🎬 Добавить фильм", callback_data="adm:addfilm")],
-        [InlineKeyboardButton(text="📚 Список фильмов", callback_data="adm:films")],
-        [InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats")],
+        [InlineKeyboardButton(text="Изменить тексты", callback_data="adm:texts")],
+        [InlineKeyboardButton(text="Добавить видео", callback_data="adm:addfilm")],
+        [InlineKeyboardButton(text="Список видео", callback_data="adm:films")],
+        [InlineKeyboardButton(text="Статистика", callback_data="adm:stats")],
     ])
 
 
