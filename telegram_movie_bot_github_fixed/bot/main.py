@@ -23,6 +23,7 @@ USD_TO_STARS = 100
 user_messages = defaultdict(list)
 user_frozen_until = {}
 user_frozen_msg = {}
+support_reply_map = {}  # message_id админа -> user_id пользователя
 
 
 class AdminFlow(StatesGroup):
@@ -193,7 +194,26 @@ async def main():
             return
         await message.answer("⚙️ Админ-панель", reply_markup=admin_menu())
 
-    # === BROADCAST ===
+    @dp.message(Command("help"))
+    async def help_command(message: Message):
+        if not db.is_verified(message.from_user.id):
+            await message.answer("Сначала пройди капчу — /start")
+            return
+        await message.answer("✉️ Напиши свой вопрос — он уйдёт в поддержку.")
+        await asyncio.sleep(0.5)
+        # Пересылаем сообщение админу
+        for admin_id in ADMIN_IDS:
+            try:
+                sent = await bot.forward_message(admin_id, message.chat.id, message.message_id)
+                support_reply_map[sent.message_id] = message.from_user.id
+                await bot.send_message(
+                    admin_id,
+                    f"👤 Пользователь: {message.from_user.first_name} (ID: {message.from_user.id})\n"
+                    f"Ответь reply на это сообщение, чтобы ответить пользователю."
+                )
+            except Exception:
+                pass
+
     @dp.message(Command("broadcast"))
     async def broadcast(message: Message):
         if not is_admin(message.from_user.id):
@@ -212,7 +232,7 @@ async def main():
             try:
                 await bot.send_message(uid, text)
                 sent += 1
-                await asyncio.sleep(0.05)  # 20 сообщений в секунду — безопасно
+                await asyncio.sleep(0.05)
             except Exception:
                 failed += 1
         await message.answer(f"✅ Рассылка завершена.\nОтправлено: {sent}\nОшибок: {failed}")
@@ -343,7 +363,7 @@ async def main():
     async def get_rub(call: CallbackQuery):
         if not db.is_verified(call.from_user.id):
             await call.answer("Сначала пройди капчу.", show_alert=True); return
-        await call.message.answer("💳 Оплата рuблями:\n\nРеквизиты: (будут добавлены позже)")
+        await call.message.answer("💳 Оплата рuблями: в разработке")
         await call.answer()
 
     @dp.message(TopupFlow.amount)
@@ -425,7 +445,7 @@ async def main():
     async def support(message: Message):
         if not db.is_verified(message.from_user.id):
             await message.answer("Сначала пройди капчу — /start"); return
-        await message.answer("Бот для связи с поддержкой: @", reply_markup=main_menu())
+        await message.answer("Чтобы позвать поддержку, нужно написать /help", reply_markup=main_menu())
 
     @dp.message(F.text == "🎁 Б0нусы")
     async def daily_bonus(message: Message):
