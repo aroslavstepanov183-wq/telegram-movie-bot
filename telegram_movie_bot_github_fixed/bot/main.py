@@ -196,23 +196,23 @@ async def main():
     async def admin(message: Message):
         if not is_admin(message.from_user.id):
             return
-        await message.answer("⚙️ Админ-панель", reply_markup=admin_menu())
+        await message.answer("Админ-панель", reply_markup=admin_menu())
 
     @dp.message(Command("commands"))
     async def commands_list(message: Message):
         if not is_admin(message.from_user.id):
             return
         await message.answer(
-            "⚙️ Админские команды:\n\n"
+            "Админские команды:\n\n"
             "/admin — открыть админ-панель\n"
             "/commands — этот список\n"
             "/broadcast <текст> — рассылка всем пользователям\n"
             "/stats — статистика бота\n\n"
             "Кнопки в /admin:\n"
-            "• ✏️ Изменить тексты\n"
-            "• 🎬 Добавить фильм\n"
-            "• 📚 Список фильмов\n"
-            "• 📊 Статистика"
+            "Изменить тексты\n"
+            "Добавить видео\n"
+            "Список видео\n"
+            "Статистика"
         )
 
     @dp.message(Command("stats"))
@@ -224,7 +224,7 @@ async def main():
         with sqlite3.connect(DB_PATH) as c:
             users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
             sales = c.execute("SELECT COUNT(*) FROM purchases").fetchone()[0]
-        await message.answer(f"👥 Пользователей: {users}\n🛒 Покупок: {sales}")
+        await message.answer(f"Пользователей: {users}\nПокупок: {sales}")
 
     @dp.message(Command("help"))
     async def help_command(message: Message, state: FSMContext):
@@ -520,7 +520,7 @@ async def main():
         film_id = int(call.data.split(":")[1])
         f = db.film(film_id)
         if not f:
-            await call.answer("Фильм не найден", show_alert=True); return
+            await call.answer("Видео не найдено", show_alert=True); return
         caption = f"🎬 {f['title']}\n\n{f['description']}\n\nЦена: {f['price']} ⭐"
         await call.message.answer(caption, reply_markup=film_actions(film_id))
         await call.answer()
@@ -532,9 +532,9 @@ async def main():
         film_id = int(call.data.split(":")[1])
         f = db.film(film_id)
         if not f:
-            await call.answer("Фильм недоступен", show_alert=True); return
+            await call.answer("Видео недоступно", show_alert=True); return
         if db.already_bought(call.from_user.id, film_id):
-            await call.answer("Ты уже покупал этот фильм.", show_alert=True); return
+            await call.answer("Ты уже покупал это видео.", show_alert=True); return
         if db.balance(call.from_user.id) < int(f["price"]):
             await call.answer("❌ Недостаточно средств. Пополни баланс.", show_alert=True); return
         await call.bot.send_invoice(
@@ -636,7 +636,7 @@ async def main():
     async def addfilm_start(call: CallbackQuery, state: FSMContext):
         if not is_admin(call.from_user.id): return
         await state.set_state(AdminFlow.film_title)
-        await call.message.answer("Отправь название фильма.")
+        await call.message.answer("Отправь название видео.")
         await call.answer()
 
     @dp.message(AdminFlow.film_title)
@@ -644,7 +644,7 @@ async def main():
         if not is_admin(message.from_user.id): return
         await state.update_data(title=message.text)
         await state.set_state(AdminFlow.film_description)
-        await message.answer("Отправь описание фильма.")
+        await message.answer("Отправь описание видео.")
 
     @dp.message(AdminFlow.film_description)
     async def film_description(message: Message, state: FSMContext):
@@ -673,14 +673,14 @@ async def main():
         data = await state.get_data()
         new_id = db.add_film(data["title"], data["description"], data["price"], file_id)
         await state.clear()
-        await message.answer(f"✅ Фильм добавлен. ID: {new_id}", reply_markup=admin_menu())
+        await message.answer(f"✅ Видео добавлено. ID: {new_id}", reply_markup=admin_menu())
 
     @dp.callback_query(F.data == "adm:films")
     async def admin_films(call: CallbackQuery):
         if not is_admin(call.from_user.id): return
         items = db.films()
         if not items:
-            await call.message.answer("Фильмов пока нет.")
+            await call.message.answer("Видео пока нет.")
         else:
             await call.message.answer("\n".join(f"#{f['id']} — {f['title']} — {f['price']} ⭐" for f in items))
         await call.answer()
