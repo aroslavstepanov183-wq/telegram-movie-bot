@@ -30,7 +30,7 @@ def is_admin(user_id):
 
 
 async def check_subscription(bot: Bot, user_id: int) -> bool:
-    """Проверяет, что пользователь либо подписан, либо подал заявку (restricted)."""
+    """Проверяет, что пользователь подписан или подал заявку (restricted)."""
     try:
         member = await bot.get_chat_member(CHANNEL_ID, user_id)
         return member.status in ("member", "administrator", "creator", "restricted")
