@@ -172,9 +172,10 @@ async def main():
             if referrer_id and referrer_id != message.from_user.id:
                 db.add_ref(message.from_user.id, referrer_id)
         await message.answer(
-            f"✅ Доступ открыт!\n\n"
-            f"📢 Ссылки на актуальных ботов, новости тут: {CHANNEL_LINK}\n\n"
-            f"Баланс: {db.balance(message.from_user.id)} ⭐",
+            f"👋 Добро пожаловать!\n\n"
+            f"📢 Ссылки на актуальных ботов и новости — тут: {CHANNEL_LINK}\n\n"
+            f"💳 Твой баланс: {db.balance(message.from_user.id)} ⭐\n\n"
+            f"Нажми кнопку ниже, чтобы начать 👇",
             reply_markup=main_menu()
         )
 
@@ -184,9 +185,10 @@ async def main():
             db.mark_verified(message.from_user.id)
             await state.clear()
             await message.answer(
-                f"✅ Верно! Доступ открыт.\n\n"
-                f"📢 Ссылки на актуальных ботов, новости тут: {CHANNEL_LINK}\n\n"
-                f"Баланс: {db.balance(message.from_user.id)} ⭐",
+                f"👋 Добро пожаловать!\n\n"
+                f"📢 Ссылки на актуальных ботов и новости — тут: {CHANNEL_LINK}\n\n"
+                f"💳 Твой баланс: {db.balance(message.from_user.id)} ⭐\n\n"
+                f"Нажми кнопку ниже, чтобы начать 👇",
                 reply_markup=main_menu()
             )
         else:
@@ -330,11 +332,13 @@ async def main():
             await message.answer("Сначала выбери интересующий тебя жанр в разделе «📁 Ж@нры».", reply_markup=main_menu())
             return
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎬 Смотреть", callback_data="watch:confirm")],
+            [InlineKeyboardButton(text="▶️ Смотреть видео", callback_data="watch:confirm")],
             [InlineKeyboardButton(text="⬅️ Назад", callback_data="back:main")],
         ])
         await message.answer(
-            f"Жанр: {genre}\nСтоимость видео: 30 ⭐",
+            f"🎬 Жанр: {genre}\n"
+            f"💰 Цена: 30 ⭐\n\n"
+            f"Нажми «Смотреть видео», чтобы продолжить 👇",
             reply_markup=kb
         )
 
@@ -359,18 +363,18 @@ async def main():
         if not db.is_verified(message.from_user.id):
             await message.answer("Сначала пройди капчу — /start"); return
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="1) Реферал (+10 ⭐)", callback_data="get:ref")],
-            [InlineKeyboardButton(text="2) Оплата звёздами", callback_data="get:stars")],
-            [InlineKeyboardButton(text="3) Оплата крuптой", callback_data="get:crypto")],
-            [InlineKeyboardButton(text="4) Оплата рuблями", callback_data="get:rub")],
+            [InlineKeyboardButton(text="1) Реферальная программа (+10 ⭐)", callback_data="get:ref")],
+            [InlineKeyboardButton(text="2) Telegram Stars", callback_data="get:stars")],
+            [InlineKeyboardButton(text="3) Криптовалюта", callback_data="get:crypto")],
+            [InlineKeyboardButton(text="4) Банковская карта", callback_data="get:rub")],
             [InlineKeyboardButton(text="⬅️ Назад", callback_data="back:main")],
         ])
         await message.answer(
-            "Выбери способ получения:\n\n"
-            "1) За приведённого реферала даём 10 ⭐\n"
-            "2) Оплата звёздами\n"
-            "3) Оплата крuптой\n"
-            "4) Оплата рuблями",
+            "💳 Пополнение баланса:\n\n"
+            "1) Реферальная программа (+10 ⭐)\n"
+            "2) Telegram Stars\n"
+            "3) Криптовалюта\n"
+            "4) Банковская карта",
             reply_markup=kb
         )
 
