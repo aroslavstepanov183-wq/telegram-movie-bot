@@ -22,6 +22,7 @@ USD_TO_STARS = 100
 
 user_messages = defaultdict(list)
 user_frozen_until = {}
+user_frozen_msg = {}  # user_id -> message_id для редактирования
 
 
 class AdminFlow(StatesGroup):
@@ -62,6 +63,34 @@ def is_flooding(user_id: int) -> bool:
         user_messages[user_id].clear()
         return True
     return False
+
+
+async def send_frozen_countdown(bot: Bot, user_id: int, chat_id: int, msg_id: int | None):
+    """Редактирует сообщение с обратным отсчётом."""
+    while True:
+        now = time.time()
+        left = user_frozen_until.get(user_id, 0) - now
+        if left <= 0:
+            try:
+                if msg_id:
+                    await bot.edit_message_text(
+                        chat_id=chat_id, message_id=msg_id,
+                        text="✅ Можешь продолжать."
+                    )
+            except Exception:
+                pass
+            user_frozen_until.pop(user_id, None)
+            user_frozen_msg.pop(user_id, None)
+            return
+        try:
+            if msg_id:
+                await bot.edit_message_text(
+                    chat_id=chat_id, message_id=msg_id,
+                    text=f"⏳ Подожди {int(left)} сек..."
+                )
+        except Exception:
+            pass
+        await asyncio.sleep(1)
 
 
 async def require_captcha(message: Message, state: FSMContext):
@@ -107,17 +136,21 @@ async def main():
     bot = Bot(BOT_TOKEN)
     dp = Dispatcher()
 
-    # === Антифлуд middleware ===
     @dp.message.middleware()
     async def flood_middleware(handler, event: Message, data):
-        if is_flooding(event.from_user.id):
-            await event.answer("⏳ Слишком много сообщений. Подожди 30 секунд.")
+        user_id = event.from_user.id
+        if is_flooding(user_id):
+            if user_id not in user_frozen_msg:
+                msg = await event.answer("⏳ Слишком много сообщений. Подожди 30 секунд.")
+                user_frozen_msg[user_id] = msg.message_id
+                asyncio.create_task(send_frozen_countdown(bot, user_id, event.chat.id, msg.message_id))
             return
         return await handler(event, data)
 
     @dp.callback_query.middleware()
     async def flood_callback_middleware(handler, event: CallbackQuery, data):
-        if is_flooding(event.from_user.id):
+        user_id = event.from_user.id
+        if is_flooding(user_id):
             await event.answer("⏳ Слишком много нажатий. Подожди 30 секунд.", show_alert=True)
             return
         return await handler(event, data)
