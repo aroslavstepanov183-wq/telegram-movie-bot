@@ -8,7 +8,6 @@ from config import BOT_TOKEN, ADMIN_IDS
 import db
 from keyboards import main_menu, film_list, film_actions, admin_menu, text_keys
 
-# ⚠️ ЗАМЕНИ НА ЮЗЕРНЕЙМ НОВОГО БОТА (без @)
 BOT_USERNAME = "interesting_watch_bot"
 
 
@@ -92,8 +91,16 @@ async def main():
 
     @dp.callback_query(F.data == "watch:confirm")
     async def watch_confirm(call: CallbackQuery):
+        user_id = call.from_user.id
+        if db.balance(user_id) < 30:
+            await call.answer("❌ Недостаточно средств. Пополни баланс.", show_alert=True)
+            return
+        db.deduct_balance(user_id, 30)
         await call.message.delete()
-        await call.message.answer("🚧 Видео пока недоступно. Скоро добавим!")
+        await call.message.answer(
+            f"✅ Оплата прошла! Списано 30 ⭐\nТекущий баланс: {db.balance(user_id)} ⭐\n\n"
+            "🚧 Видео пока недоступно. Скоро добавим!"
+        )
         await call.answer()
 
     @dp.message(F.text == "⭐ П0лучить")
