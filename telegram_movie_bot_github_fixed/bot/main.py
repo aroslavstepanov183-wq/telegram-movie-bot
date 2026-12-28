@@ -676,4 +676,11 @@ async def main():
             return
         await message.answer(
             f"Здравствуйте! 👋\nБаланс: {db.balance(message.from_user.id)} ⭐\n\nНиже предоставлен каталог услуг:",
-            reply_markup=
+            reply_markup=main_menu()
+        )
+
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
