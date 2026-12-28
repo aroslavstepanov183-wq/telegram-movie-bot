@@ -8,6 +8,9 @@ from config import BOT_TOKEN, ADMIN_IDS
 import db
 from keyboards import main_menu, film_list, film_actions, admin_menu, text_keys
 
+# ⚠️ ЗАМЕНИ НА ЮЗЕРНЕЙМ НОВОГО БОТА (без @)
+BOT_USERNAME = "interesting_watch_bot"
+
 
 class AdminFlow(StatesGroup):
     edit_text = State()
@@ -83,7 +86,7 @@ async def main():
             [InlineKeyboardButton(text="🎬 Смотреть", callback_data="watch:confirm")]
         ])
         await message.answer(
-            f"Жанр: {genre}\nСтоимость видео: 10 ⭐",
+            f"Жанр: {genre}\nСтоимость видео: 30 ⭐",
             reply_markup=kb
         )
 
@@ -113,9 +116,11 @@ async def main():
     @dp.callback_query(F.data == "get:ref")
     async def get_ref(call: CallbackQuery):
         code = db.get_or_create_ref_code(call.from_user.id)
-        ref_link = f"https://t.me/detskpitanie_top_bot?start=ref_{code}"
+        ref_link = f"https://t.me/{BOT_USERNAME}?start=ref_{code}"
+        ref_count = db.count_refs(call.from_user.id)
         await call.message.answer(
             f"🔗 Твоя реферальная ссылка:\n{ref_link}\n\n"
+            f"👥 Ты пригласил: {ref_count} человек\n"
             "За каждого приведённого реферала — 10 ⭐ на баланс."
         )
         await call.answer()
@@ -169,7 +174,7 @@ async def main():
             return
         db.claim_bonus(user_id)
         await message.answer(
-            f"✅ Ежедневный бонус получен: +5 ⭐\n"
+            f"✅ Ежедневный бонус получен: +20 ⭐\n"
             f"Текущий баланс: {db.balance(user_id)} ⭐",
             reply_markup=main_menu()
         )
@@ -192,6 +197,8 @@ async def main():
             await call.answer("Фильм недоступен", show_alert=True); return
         if db.already_bought(call.from_user.id, film_id):
             await call.answer("Ты уже покупал этот фильм.", show_alert=True); return
+        if db.balance(call.from_user.id) < int(f["price"]):
+            await call.answer("❌ Недостаточно средств. Пополни баланс.", show_alert=True); return
         await call.bot.send_invoice(
             chat_id=call.from_user.id,
             title=f["title"][:32],
@@ -257,6 +264,7 @@ async def main():
             await message.answer("Платёж получен. Свяжись с администратором для получения заказа.")
             return
         db.record_purchase(message.from_user.id, film_id, sp.telegram_payment_charge_id)
+        db.deduct_balance(message.from_user.id, int(f["price"]))
         await message.answer("✅ Оплата прошла! Вот твой материал:")
         if f["file_id"]:
             await message.answer_video(f["file_id"])
