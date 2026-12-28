@@ -1,4 +1,5 @@
 import asyncio
+import aiohttp
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, LabeledPrice, PreCheckoutQuery, InlineKeyboardMarkup, InlineKeyboardButton
@@ -12,6 +13,9 @@ BOT_USERNAME = "interesting_watch_bot"
 CHANNEL_LINK = "https://t.me/+vnwsX8SSUVA4ODA9"
 CAPTCHA_CODE = "W68HP"
 CAPTCHA_FILE_ID = "AgACAgUAAxkBAAFZ3WFrMhQUFXK8Grsej40NDEel7GgDcQACBxZrG1xUkVW7KwXE9vWs-QEAAwIAA3gAAz0E"
+
+CRYPTO_TOKEN = "710913:AAFbX6qjLYbPe8IF2N2Qo8XXpyphzg166Qf"
+CRYPTO_API = "https://pay.crypt.bot/api"
 
 
 class AdminFlow(StatesGroup):
@@ -30,6 +34,10 @@ class CaptchaFlow(StatesGroup):
     code = State()
 
 
+class CryptoFlow(StatesGroup):
+    amount = State()
+
+
 def is_admin(user_id):
     return user_id in ADMIN_IDS
 
@@ -40,6 +48,32 @@ async def require_captcha(message: Message, state: FSMContext):
         CAPTCHA_FILE_ID,
         caption="🔒 Введи код с картинки, чтобы продолжить:"
     )
+
+
+async def create_crypto_invoice(amount_usdt: float, user_id: int) -> dict:
+    headers = {"Crypto-Pay-API-Token": CRYPTO_TOKEN}
+    payload = f"crypto:{user_id}"
+    data = {
+        "asset": "USDT",
+        "amount": str(amount_usdt),
+        "description": f"Пополнение баланса на {amount_usdt} USDT",
+        "payload": payload,
+        "expires_in": 3600,
+    }
+    async with aiohttp.ClientSession() as session:
+        async with session.post(f"{CRYPTO_API}/createInvoice", json=data, headers=headers) as resp:
+            return await resp.json()
+
+
+async def check_crypto_invoice(invoice_id: int) -> bool:
+    headers = {"Crypto-Pay-API-Token": CRYPTO_TOKEN}
+    params = {"invoice_ids": str(invoice_id), "status": "paid"}
+    async with aiohttp.ClientSession() as session:
+        async with session.get(f"{CRYPTO_API}/getInvoices", params=params, headers=headers) as resp:
+            data = await resp.json()
+            if data.get("ok") and data.get("result", {}).get("items"):
+                return True
+    return False
 
 
 async def main():
@@ -194,10 +228,11 @@ async def main():
         await call.answer()
 
     @dp.callback_query(F.data == "get:crypto")
-    async def get_crypto(call: CallbackQuery):
+    async def get_crypto(call: CallbackQuery, state: FSMContext):
         if not db.is_verified(call.from_user.id):
             await call.answer("Сначала пройди капчу.", show_alert=True); return
-        await call.message.answer("💰 Оплата крuптой:\n\nАдрес: (будет добавлен позже)")
+        await state.set_state(CryptoFlow.amount)
+        await call.message.answer("Введи сумму в USDT (например, 5):")
         await call.answer()
 
     @dp.callback_query(F.data == "get:rub")
@@ -230,6 +265,48 @@ async def main():
             currency="XTR",
             prices=[LabeledPrice(label=f"Пополнение {amount} ⭐", amount=amount)]
         )
+
+    @dp.message(CryptoFlow.amount)
+    async def crypto_amount(message: Message, state: FSMContext):
+        if not db.is_verified(message.from_user.id):
+            await state.clear(); return
+        text = (message.text or "").strip().replace(",", ".")
+        try:
+            amount = float(text)
+        except ValueError:
+            await message.answer("Нужно число. Например: 5"); return
+        if amount < 1:
+            await message.answer("Минимум 1 USDT. Попробуй ещё раз:"); return
+        await state.clear()
+        result = await create_crypto_invoice(amount, message.from_user.id)
+        if not result.get("ok"):
+            await message.answer("Ошибка создания счёта. Попробуй позже.")
+            return
+        inv = result["result"]
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="💳 Оплатить", url=inv["pay_url"])],
+            [InlineKeyboardButton(text="✅ Проверить оплату", callback_data=f"crypto_check:{inv['invoice_id']}")],
+        ])
+        await message.answer(
+            f"Счёт на {amount} USDT создан.\n\n"
+            f"Оплати по кнопке ниже, потом нажми «Проверить оплату».",
+            reply_markup=kb
+        )
+
+    @dp.callback_query(F.data.startswith("crypto_check:"))
+    async def crypto_check(call: CallbackQuery):
+        invoice_id = int(call.data.split(":")[1])
+        if await check_crypto_invoice(invoice_id):
+            # Зачисляем 100 ⭐ за 1 USDT (курс можно поменять)
+            db.add_balance(call.from_user.id, 100)
+            await call.message.answer(
+                f"✅ Оплата получена! Баланс пополнен на 100 ⭐\n"
+                f"Текущий баланс: {db.balance(call.from_user.id)} ⭐",
+                reply_markup=main_menu()
+            )
+        else:
+            await call.answer("❌ Оплата ещё не поступила. Попробуй позже.", show_alert=True)
+        await call.answer()
 
     @dp.message(F.text == "🆘 П0ддержка")
     async def support(message: Message):
