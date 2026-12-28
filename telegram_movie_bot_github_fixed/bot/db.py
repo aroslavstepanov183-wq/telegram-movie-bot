@@ -110,6 +110,12 @@ def add_balance(user_id, amount):
         c.execute("UPDATE users SET balance = balance + ? WHERE user_id=?", (amount, user_id))
 
 
+def deduct_balance(user_id, amount):
+    ensure_user(user_id)
+    with conn() as c:
+        c.execute("UPDATE users SET balance = balance - ? WHERE user_id=?", (amount, user_id))
+
+
 def get_or_create_ref_code(user_id):
     ensure_user(user_id)
     with conn() as c:
@@ -138,6 +144,11 @@ def add_ref(user_id, referrer_id):
         c.execute("UPDATE users SET balance = balance + 10 WHERE user_id=?", (referrer_id,))
 
 
+def count_refs(referrer_id):
+    with conn() as c:
+        return c.execute("SELECT COUNT(*) FROM refs WHERE referrer_id=?", (referrer_id,)).fetchone()[0]
+
+
 def can_claim_bonus(user_id):
     from datetime import datetime, timedelta
     with conn() as c:
@@ -154,5 +165,4 @@ def claim_bonus(user_id):
     with conn() as c:
         c.execute("INSERT INTO bonuses(user_id, last_claim) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_claim=excluded.last_claim",
                   (user_id, datetime.now().isoformat()))
-        c.execute("UPDATE users SET balance = balance + 5 WHERE user_id=?", (user_id,))
-        
+        c.execute("UPDATE users SET balance = balance + 20 WHERE user_id=?", (user_id,))
