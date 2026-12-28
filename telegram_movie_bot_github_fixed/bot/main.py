@@ -9,8 +9,9 @@ import db
 from keyboards import main_menu, film_list, film_actions, admin_menu, text_keys
 
 BOT_USERNAME = "interesting_watch_bot"
-CHANNEL_ID = -1005909272941
 CHANNEL_LINK = "https://t.me/+vnwsX8SSUVA4ODA9"
+CAPTCHA_CODE = "W68HP"
+CAPTCHA_FILE_ID = "AgACAgUAAxkBAAFZ3WFrMhQUFXK8Grsej40NDEel7GgDcQACBxZrG1xUkVW7KwXE9vWs-QEAAwIAA3gAAz0E"
 
 
 class AdminFlow(StatesGroup):
@@ -25,29 +26,19 @@ class TopupFlow(StatesGroup):
     amount = State()
 
 
+class CaptchaFlow(StatesGroup):
+    code = State()
+
+
 def is_admin(user_id):
     return user_id in ADMIN_IDS
 
 
-async def check_subscription(bot: Bot, user_id: int) -> bool:
-    """Проверяет, что пользователь подписан или подал заявку (restricted)."""
-    try:
-        member = await bot.get_chat_member(CHANNEL_ID, user_id)
-        return member.status in ("member", "administrator", "creator", "restricted")
-    except Exception:
-        return False
-
-
-async def require_subscription(message: Message):
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📩 Подать заявку на канал", url=CHANNEL_LINK)],
-        [InlineKeyboardButton(text="✅ Я подал заявку — проверить", callback_data="check_sub")],
-    ])
-    await message.answer(
-        "❌ Для использования бота нужно подать заявку на вступление в канал.\n\n"
-        "1. Нажми «📩 Подать заявку на канал»\n"
-        "2. После подачи заявки нажми «✅ Я подал заявку — проверить»",
-        reply_markup=kb
+async def require_captcha(message: Message, state: FSMContext):
+    await state.set_state(CaptchaFlow.code)
+    await message.answer_photo(
+        CAPTCHA_FILE_ID,
+        caption="🔒 Введи код с картинки, чтобы продолжить:"
     )
 
 
@@ -59,10 +50,10 @@ async def main():
     dp = Dispatcher()
 
     @dp.message(CommandStart())
-    async def start(message: Message):
+    async def start(message: Message, state: FSMContext):
         db.ensure_user(message.from_user.id)
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message)
+        if not db.is_verified(message.from_user.id):
+            await require_captcha(message, state)
             return
         parts = message.text.split()
         if len(parts) > 1 and parts[1].startswith("ref_"):
@@ -70,15 +61,26 @@ async def main():
             referrer_id = db.get_user_by_ref_code(code)
             if referrer_id and referrer_id != message.from_user.id:
                 db.add_ref(message.from_user.id, referrer_id)
-        await message.answer(f"Баланс: {db.balance(message.from_user.id)} ⭐", reply_markup=main_menu())
+        await message.answer(
+            f"✅ Доступ открыт!\n\n"
+            f"📢 Ссылки на актуальных ботов, новости тут: {CHANNEL_LINK}\n\n"
+            f"Баланс: {db.balance(message.from_user.id)} ⭐",
+            reply_markup=main_menu()
+        )
 
-    @dp.callback_query(F.data == "check_sub")
-    async def check_sub_callback(call: CallbackQuery):
-        if await check_subscription(bot, call.from_user.id):
-            await call.message.answer(f"✅ Заявка подтверждена! Баланс: {db.balance(call.from_user.id)} ⭐", reply_markup=main_menu())
+    @dp.message(CaptchaFlow.code)
+    async def captcha_input(message: Message, state: FSMContext):
+        if (message.text or "").strip().upper() == CAPTCHA_CODE.upper():
+            db.mark_verified(message.from_user.id)
+            await state.clear()
+            await message.answer(
+                f"✅ Верно! Доступ открыт.\n\n"
+                f"📢 Ссылки на актуальных ботов, новости тут: {CHANNEL_LINK}\n\n"
+                f"Баланс: {db.balance(message.from_user.id)} ⭐",
+                reply_markup=main_menu()
+            )
         else:
-            await call.answer("❌ Заявка ещё не подана. Нажми «📩 Подать заявку на канал».", show_alert=True)
-        await call.answer()
+            await message.answer("❌ Неверно. Попробуй ещё раз:")
 
     @dp.message(Command("admin"))
     async def admin(message: Message):
@@ -88,21 +90,21 @@ async def main():
 
     @dp.message(F.text == "🎁 Аkции")
     async def promotions(message: Message):
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message); return
+        if not db.is_verified(message.from_user.id):
+            await message.answer("Сначала пройди капчу — /start"); return
         await message.answer(db.get_text("promotions"), reply_markup=main_menu())
 
     @dp.message(F.text == "👤 Пр0филь")
     async def profile(message: Message):
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message); return
+        if not db.is_verified(message.from_user.id):
+            await message.answer("Сначала пройди капчу — /start"); return
         await message.answer(db.get_text("profile") + f"\n\nID: {message.from_user.id}\nБаланс: {db.balance(message.from_user.id)} ⭐",
                              reply_markup=main_menu())
 
     @dp.message(F.text == "📁 Ж@нры")
     async def genres(message: Message):
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message); return
+        if not db.is_verified(message.from_user.id):
+            await message.answer("Сначала пройди капчу — /start"); return
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="📺 Разное", callback_data="genre:Разное")],
         ])
@@ -110,8 +112,8 @@ async def main():
 
     @dp.callback_query(F.data.startswith("genre:"))
     async def choose_genre(call: CallbackQuery, state: FSMContext):
-        if not await check_subscription(bot, call.from_user.id):
-            await call.answer("❌ Сначала подай заявку на канал.", show_alert=True); return
+        if not db.is_verified(call.from_user.id):
+            await call.answer("Сначала пройди капчу.", show_alert=True); return
         genre = call.data.split(":", 1)[1]
         await state.update_data(genre=genre)
         await call.message.answer(f"✅ Жанр выбран: {genre}")
@@ -119,8 +121,8 @@ async def main():
 
     @dp.message(F.text == "🌅 См0треть")
     async def watch(message: Message, state: FSMContext):
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message); return
+        if not db.is_verified(message.from_user.id):
+            await message.answer("Сначала пройди капчу — /start"); return
         data = await state.get_data()
         genre = data.get("genre")
         if not genre:
@@ -136,8 +138,8 @@ async def main():
 
     @dp.callback_query(F.data == "watch:confirm")
     async def watch_confirm(call: CallbackQuery):
-        if not await check_subscription(bot, call.from_user.id):
-            await call.answer("❌ Сначала подай заявку на канал.", show_alert=True); return
+        if not db.is_verified(call.from_user.id):
+            await call.answer("Сначала пройди капчу.", show_alert=True); return
         user_id = call.from_user.id
         if db.balance(user_id) < 30:
             await call.answer("❌ Недостаточно средств. Пополни баланс.", show_alert=True)
@@ -152,8 +154,8 @@ async def main():
 
     @dp.message(F.text == "⭐ П0лучить")
     async def get_stars(message: Message, state: FSMContext):
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message); return
+        if not db.is_verified(message.from_user.id):
+            await message.answer("Сначала пройди капчу — /start"); return
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="1) Реферал (+10 ⭐)", callback_data="get:ref")],
             [InlineKeyboardButton(text="2) Оплата звёздами", callback_data="get:stars")],
@@ -171,8 +173,8 @@ async def main():
 
     @dp.callback_query(F.data == "get:ref")
     async def get_ref(call: CallbackQuery):
-        if not await check_subscription(bot, call.from_user.id):
-            await call.answer("❌ Сначала подай заявку на канал.", show_alert=True); return
+        if not db.is_verified(call.from_user.id):
+            await call.answer("Сначала пройди капчу.", show_alert=True); return
         code = db.get_or_create_ref_code(call.from_user.id)
         ref_link = f"https://t.me/{BOT_USERNAME}?start=ref_{code}"
         ref_count = db.count_refs(call.from_user.id)
@@ -185,31 +187,31 @@ async def main():
 
     @dp.callback_query(F.data == "get:stars")
     async def get_stars_inline(call: CallbackQuery, state: FSMContext):
-        if not await check_subscription(bot, call.from_user.id):
-            await call.answer("❌ Сначала подай заявку на канал.", show_alert=True); return
+        if not db.is_verified(call.from_user.id):
+            await call.answer("Сначала пройди капчу.", show_alert=True); return
         await state.set_state(TopupFlow.amount)
         await call.message.answer("Введи сумму пополнения в звёздах (чётное число, минимум 10):")
         await call.answer()
 
     @dp.callback_query(F.data == "get:crypto")
     async def get_crypto(call: CallbackQuery):
-        if not await check_subscription(bot, call.from_user.id):
-            await call.answer("❌ Сначала подай заявку на канал.", show_alert=True); return
+        if not db.is_verified(call.from_user.id):
+            await call.answer("Сначала пройди капчу.", show_alert=True); return
         await call.message.answer("💰 Оплата крuптой:\n\nАдрес: (будет добавлен позже)")
         await call.answer()
 
     @dp.callback_query(F.data == "get:rub")
     async def get_rub(call: CallbackQuery):
-        if not await check_subscription(bot, call.from_user.id):
-            await call.answer("❌ Сначала подай заявку на канал.", show_alert=True); return
+        if not db.is_verified(call.from_user.id):
+            await call.answer("Сначала пройди капчу.", show_alert=True); return
         await call.message.answer("💳 Оплата рuблями:\n\nРеквизиты: (будут добавлены позже)")
         await call.answer()
 
     @dp.message(TopupFlow.amount)
     async def topup_amount(message: Message, state: FSMContext):
-        if not await check_subscription(bot, message.from_user.id):
+        if not db.is_verified(message.from_user.id):
             await state.clear()
-            await require_subscription(message); return
+            await message.answer("Сначала пройди капчу — /start"); return
         text = (message.text or "").strip()
         if not text.isdigit():
             await message.answer("Нужно число. Попробуй ещё раз:")
@@ -231,14 +233,14 @@ async def main():
 
     @dp.message(F.text == "🆘 П0ддержка")
     async def support(message: Message):
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message); return
+        if not db.is_verified(message.from_user.id):
+            await message.answer("Сначала пройди капчу — /start"); return
         await message.answer("Бот для связи с поддержкой: @", reply_markup=main_menu())
 
     @dp.message(F.text == "🎁 Б0нусы")
     async def daily_bonus(message: Message):
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message); return
+        if not db.is_verified(message.from_user.id):
+            await message.answer("Сначала пройди капчу — /start"); return
         user_id = message.from_user.id
         if not db.can_claim_bonus(user_id):
             await message.answer("⏳ Ты уже получал бонус сегодня. Возвращайся через 24 часа!", reply_markup=main_menu())
@@ -252,8 +254,8 @@ async def main():
 
     @dp.callback_query(F.data.startswith("film:"))
     async def show_film(call: CallbackQuery):
-        if not await check_subscription(bot, call.from_user.id):
-            await call.answer("❌ Сначала подай заявку на канал.", show_alert=True); return
+        if not db.is_verified(call.from_user.id):
+            await call.answer("Сначала пройди капчу.", show_alert=True); return
         film_id = int(call.data.split(":")[1])
         f = db.film(film_id)
         if not f:
@@ -264,8 +266,8 @@ async def main():
 
     @dp.callback_query(F.data.startswith("buy:"))
     async def buy(call: CallbackQuery):
-        if not await check_subscription(bot, call.from_user.id):
-            await call.answer("❌ Сначала подай заявку на канал.", show_alert=True); return
+        if not db.is_verified(call.from_user.id):
+            await call.answer("Сначала пройди капчу.", show_alert=True); return
         film_id = int(call.data.split(":")[1])
         f = db.film(film_id)
         if not f:
@@ -434,10 +436,10 @@ async def main():
         await call.answer()
 
     @dp.message()
-    async def fallback(message: Message):
+    async def fallback(message: Message, state: FSMContext):
         db.ensure_user(message.from_user.id)
-        if not await check_subscription(bot, message.from_user.id):
-            await require_subscription(message)
+        if not db.is_verified(message.from_user.id):
+            await require_captcha(message, state)
             return
         await message.answer(
             f"Здравствуйте! 👋\nБаланс: {db.balance(message.from_user.id)} ⭐\n\nНиже предоставлен каталог услуг:",
