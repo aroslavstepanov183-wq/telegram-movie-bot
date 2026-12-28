@@ -44,7 +44,7 @@ def init_db():
             user_id INTEGER PRIMARY KEY,
             last_claim TEXT NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS join_requests(
+        CREATE TABLE IF NOT EXISTS verified(
             user_id INTEGER PRIMARY KEY
         );
         ''')
@@ -173,12 +173,12 @@ def claim_bonus(user_id):
         c.execute("UPDATE users SET balance = balance + 20 WHERE user_id=?", (user_id,))
 
 
-def mark_join_request(user_id):
+def mark_verified(user_id):
     ensure_user(user_id)
     with conn() as c:
-        c.execute("INSERT OR IGNORE INTO join_requests(user_id) VALUES(?)", (user_id,))
+        c.execute("INSERT OR IGNORE INTO verified(user_id) VALUES(?)", (user_id,))
 
 
-def has_join_request(user_id):
+def is_verified(user_id):
     with conn() as c:
-        return c.execute("SELECT 1 FROM join_requests WHERE user_id=?", (user_id,)).fetchone() is not None
+        return c.execute("SELECT 1 FROM verified WHERE user_id=?", (user_id,)).fetchone() is not None
