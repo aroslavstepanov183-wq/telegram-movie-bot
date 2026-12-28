@@ -30,9 +30,10 @@ def is_admin(user_id):
 
 
 async def check_subscription(bot: Bot, user_id: int) -> bool:
+    """Проверяет, что пользователь либо подписан, либо подал заявку (restricted)."""
     try:
         member = await bot.get_chat_member(CHANNEL_ID, user_id)
-        return member.status in ("member", "administrator", "creator")
+        return member.status in ("member", "administrator", "creator", "restricted")
     except Exception:
         return False
 
@@ -45,7 +46,7 @@ async def require_subscription(message: Message):
     await message.answer(
         "❌ Для использования бота нужно подать заявку на вступление в канал.\n\n"
         "1. Нажми «📩 Подать заявку на канал»\n"
-        "2. После одобрения нажми «✅ Я подал заявку — проверить»",
+        "2. После подачи заявки нажми «✅ Я подал заявку — проверить»",
         reply_markup=kb
     )
 
@@ -74,9 +75,9 @@ async def main():
     @dp.callback_query(F.data == "check_sub")
     async def check_sub_callback(call: CallbackQuery):
         if await check_subscription(bot, call.from_user.id):
-            await call.message.answer(f"✅ Подписка подтверждена! Баланс: {db.balance(call.from_user.id)} ⭐", reply_markup=main_menu())
+            await call.message.answer(f"✅ Заявка подтверждена! Баланс: {db.balance(call.from_user.id)} ⭐", reply_markup=main_menu())
         else:
-            await call.answer("❌ Заявка ещё не одобрена. Попробуй позже.", show_alert=True)
+            await call.answer("❌ Заявка ещё не подана. Нажми «📩 Подать заявку на канал».", show_alert=True)
         await call.answer()
 
     @dp.message(Command("admin"))
