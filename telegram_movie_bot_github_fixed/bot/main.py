@@ -50,13 +50,15 @@ async def require_captcha(message: Message, state: FSMContext):
     )
 
 
-async def create_crypto_invoice(amount_usdt: float, user_id: int) -> dict:
+async def create_crypto_invoice(amount_usd: float, user_id: int) -> dict:
     headers = {"Crypto-Pay-API-Token": CRYPTO_TOKEN}
-    payload = f"crypto:{user_id}"
+    payload = f"crypto:{user_id}:{amount_usd}"
     data = {
-        "asset": "USDT",
-        "amount": str(amount_usdt),
-        "description": f"Пополнение баланса на {amount_usdt} USDT",
+        "currency_type": "fiat",
+        "fiat": "USD",
+        "amount": str(amount_usd),
+        "accepted_assets": "USDT,TON,BTC,ETH,LTC,BNB,TRX,USDC",
+        "description": f"Пополнение баланса на {amount_usd} USD",
         "payload": payload,
         "expires_in": 3600,
     }
@@ -232,7 +234,7 @@ async def main():
         if not db.is_verified(call.from_user.id):
             await call.answer("Сначала пройди капчу.", show_alert=True); return
         await state.set_state(CryptoFlow.amount)
-        await call.message.answer("Введи сумму в USDT (например, 5):")
+        await call.message.answer("Введи сумму в USD (например, 5):")
         await call.answer()
 
     @dp.callback_query(F.data == "get:rub")
@@ -276,7 +278,7 @@ async def main():
         except ValueError:
             await message.answer("Нужно число. Например: 5"); return
         if amount < 1:
-            await message.answer("Минимум 1 USDT. Попробуй ещё раз:"); return
+            await message.answer("Минимум 1 USD. Попробуй ещё раз:"); return
         await state.clear()
         result = await create_crypto_invoice(amount, message.from_user.id)
         if not result.get("ok"):
@@ -288,7 +290,7 @@ async def main():
             [InlineKeyboardButton(text="✅ Проверить оплату", callback_data=f"crypto_check:{inv['invoice_id']}")],
         ])
         await message.answer(
-            f"Счёт на {amount} USDT создан.\n\n"
+            f"Счёт на {amount} USD создан.\n\n"
             f"Оплати по кнопке ниже, потом нажми «Проверить оплату».",
             reply_markup=kb
         )
@@ -297,7 +299,6 @@ async def main():
     async def crypto_check(call: CallbackQuery):
         invoice_id = int(call.data.split(":")[1])
         if await check_crypto_invoice(invoice_id):
-            # Зачисляем 100 ⭐ за 1 USDT (курс можно поменять)
             db.add_balance(call.from_user.id, 100)
             await call.message.answer(
                 f"✅ Оплата получена! Баланс пополнен на 100 ⭐\n"
